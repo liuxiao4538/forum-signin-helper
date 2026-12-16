@@ -27,7 +27,8 @@ class SignInEngine(
 
     data class Result(
         val state: SignState,
-        val message: String
+        val message: String,
+        val points: Int = 0   // 本次领取积分（解析自响应，解析不到为 0）
     )
 
     /**
@@ -43,7 +44,7 @@ class SignInEngine(
         message: String = ""
     ): Result = withContext(Dispatchers.IO) {
         if (SiteRepository.requiresManual(site)) {
-            return@withContext Result(SignState.MANUAL_REQUIRED, "该站点需手动完成（滑块/验证码/自己选心情）")
+            return@withContext Result(SignState.MANUAL_REQUIRED, "该站点需手动完成（滑块 / 验证码）")
         }
 
         // 无登录态 Cookie：明确告知，不冒进请求，也不假装成功
@@ -121,7 +122,7 @@ class SignInEngine(
                     containsAny(body, site.alreadyKeywords) ->
                         Result(SignState.ALREADY, "今日已签到，跳过")
                     containsAny(body, site.successKeywords) ->
-                        Result(SignState.SIGNED, "签到成功")
+                        Result(SignState.SIGNED, "签到成功", extractPoints(body))
                     else -> Result(
                         SignState.FAILED,
                         "已提交，但未识别到成功提示（需按本站实际返回校准关键字/参数）"
@@ -149,6 +150,24 @@ class SignInEngine(
 
     private fun containsAny(body: String, keywords: List<String>): Boolean =
         keywords.any { body.contains(it, ignoreCase = true) }
+
+    /**
+     * 从签到响应提取本次获得积分。仅取紧跟在积分类字样后的数字，解析不到返回 0。
+     * ⚠️ 各站文案不同（"积分 4 点"/"天使币 9"/"奖励 +6"），这是尽力解析，不是承诺准确。
+     */
+    private fun extractPoints(body: String): Int {
+        val patterns = listOf(
+            Regex("""(?:积分|天使币|金币|点数|奖励)\s*\+?\s*(\d+)"""),
+            Regex("""\+(\d+)\s*(?:积分|币|点)""")
+        )
+        for (p in patterns) {
+            val m = p.find(body)
+            if (m != null && m.groupValues.size > 1) {
+                return m.groupValues[1].toIntOrNull() ?: 0
+            }
+        }
+        return 0
+    }
 
     companion object {
         const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
