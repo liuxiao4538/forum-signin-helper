@@ -24,6 +24,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 应用内 WebView 登录页 -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:label="登录"
+            android:theme="@style/Theme.ForumSignIn" />
     </application>
 
 </manifest>

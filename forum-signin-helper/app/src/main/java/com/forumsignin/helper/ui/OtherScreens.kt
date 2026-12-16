@@ -170,16 +170,6 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        AboutCard("开发基石（最高约束）") {
-            listOf(
-                "1. 只做论坛积分/点数的签到与领取",
-                "2. 只解析网站代码实现签到逻辑",
-                "3. 成人广告一律无视，交给广告屏蔽插件",
-                "4. 功能克制，不扩展非签到功能"
-            ).forEach { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(vertical = 3.dp)) }
-        }
-        Spacer(Modifier.height(12.dp))
         AboutCard("免责声明") {
             Text("个人学习交流用途，风险自担。滑块/验证码不做自动绕过；自动点广告刷积分可能违反论坛规则，是否使用由你决定。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

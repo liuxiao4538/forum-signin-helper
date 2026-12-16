@@ -19,10 +19,15 @@ sealed class Screen(val route: String) {
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsStore = SettingsStore(app)
+    private val cookieStore = CookieStore(app)
     private val engine = SignInEngine()
 
     val settings = settingsStore.settings
     val siteModes = settingsStore.siteModes()
+
+    // 已登录（有 Cookie）的站点代号集合
+    private val _loggedInCodes = MutableStateFlow<Set<String>>(emptySet())
+    val loggedInCodes: StateFlow<Set<String>> = _loggedInCodes.asStateFlow()
 
     private val _sites = MutableStateFlow(SiteRepository.sites.toList())
     val sites: StateFlow<List<SiteConfig>> = _sites.asStateFlow()
@@ -43,11 +48,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refresh()
             }
         }
+        refreshCookies()
     }
 
     private fun refresh() {
         _sites.value = SiteRepository.sites.toList()
     }
+
+    /** 刷新已登录站点状态（登录页返回后调用） */
+    fun refreshCookies() {
+        _loggedInCodes.value = SiteRepository.sites
+            .filter { cookieStore.has(it.code) }
+            .map { it.code }
+            .toSet()
+        refresh()
+    }
+
+    fun hasCookie(code: String): Boolean = cookieStore.has(code)
+
+    /** 手动导入 Cookie（用户从浏览器复制粘贴） */
+    fun importCookie(code: String, cookie: String) {
+        if (cookie.isBlank()) {
+            _toast.value = "Cookie 不能为空"
+            return
+        }
+        cookieStore.save(code, cookie.trim())
+        refreshCookies()
+        _toast.value = "Cookie 已加密保存"
+    }
+
+    /** 清除某站 Cookie */
+    fun clearCookie(code: String) {
+        cookieStore.remove(code)
+        refreshCookies()
+        _toast.value = "已清除登录态"
+    }
+
+    /** 导出全部 Cookie（供备份，调用方再加密） */
+    fun exportCookies(): Map<String, String> =
+        cookieStore.exportAll(SiteRepository.sites.map { it.code })
 
     fun setSiteMode(site: SiteConfig, mode: SignMode) {
         site.mode = mode

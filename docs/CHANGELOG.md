@@ -6,6 +6,24 @@
 
 ---
 
+## v1.2 — 2026-12-16
+
+**新增**
+- 应用内 WebView 登录页 `LoginActivity`（非系统浏览器）：用户在本页输入账密、过验证码/滑块；页面加载完成自动从 CookieManager 抓取 Cookie；点「完成并保存登录态」加密落库并返回
+- `CookieStore`：Cookie 加密存储（EncryptedSharedPreferences + MasterKey），带降级保护（ROM 异常时退回仅本机普通存储，避免闪退）
+- 每站「登录」按钮跳转应用内登录页；登录返回后自动刷新已登录状态
+- 每站新增「使用 Cookie 登录」入口：弹窗粘贴 Cookie 字符串加密保存，支持清除；站点卡片显示 ●已登录 / ○未登录 状态
+- ViewModel 增加 Cookie 状态管理（loggedInCodes / hasCookie / importCookie / clearCookie / exportCookies）
+
+**删除**
+- 关于页的「开发基石（最高约束）」卡片（内部约束不向终端用户展示）
+
+**修改**
+- 应用图标重绘：深蓝圆角底 + 日历卡片 + 蓝色顶栏 + 装订环 + 对勾，签到主题更精致
+- APK 重新构建：`论坛签到助手-v1.1-debug.apk`（applicationId 不变，版本仍 v1.0，属同版本功能迭代）
+
+---
+
 ## v1.1 — 2026-12-16
 
 **新增**
