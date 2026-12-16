@@ -59,16 +59,19 @@ object SiteRepository {
         SiteConfig(
             code = "S6", name = "99Gal", url = "https://bbs.99gal.com/",
             signinUrl = "https://bbs.99gal.com/login.php", template = SignTemplate.CUSTOM,
-            system = "Discuz", colorHex = "#FFAB91", defaultMode = SignMode.MANUAL,
+            system = "绯月自研(非Discuz)", colorHex = "#FFAB91", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "签到插件/入口未实测"
+            ruleReady = false, note = "实测为绯月自研系统(非Discuz)：kf_growup为成长/自定义ID颜色页，'选颜色'非签到；有'登录奖励按注册月每日发放KFB'机制，领取入口未在本页出现，待补抓"
         ),
         SiteConfig(
             code = "S7", name = "ZodGame", url = "https://zodgame.xyz/",
-            signinUrl = "https://zodgame.xyz/index.php", template = SignTemplate.CUSTOM,
-            system = "待确认", colorHex = "#A5D6A7", defaultMode = SignMode.MANUAL,
-            hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "探测超时，系统待确认"
+            signinUrl = "https://zodgame.xyz/plugin.php?id=dsu_paulsign:sign&mobile=yes",
+            template = SignTemplate.DSU_PAULSIGN,
+            system = "Discuz X3.4", colorHex = "#A5D6A7", defaultMode = SignMode.MANUAL,
+            hasSlider = false,
+            successKeywords = listOf("签到成功", "签到提示", "获得随机奖励"),
+            alreadyKeywords = listOf("今天已签到", "您今天已经签到过了", "签到时间还未开始"),
+            ruleReady = false, note = "已确认Discuz X3.4+dsu_paulsign(触屏版mobile=yes)，已签页文案已抓；提交参数(qdxq/qdmode)待抓签到前页，暂手动；积分单位'酱油(瓶)'"
         ),
         SiteConfig(
             code = "S8", name = "72.46.129.154", url = "http://72.46.129.154/",
