@@ -1,6 +1,10 @@
 package com.forumsignin.helper
 
 import android.app.Application
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,6 +144,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 测试版：导出全部 Cookie 明文（仅本机调试用，公开版应移除） */
     fun exportCookiesPlain(): Map<String, String> =
         cookieStore.exportAll(SiteRepository.sites.map { it.code })
+
+    /**
+     * 测试版：把 Cookie 按站点导出为 UTF-8 文本行，供用户上传到沙箱做站点分析。
+     * 仅在本机生成字符串，不联网、不上传。格式：code|name|url|cookie（cookie 里不会有 |）。
+     */
+    fun exportCookiesAsTxt(): String {
+        val map = cookieStore.exportAll(SiteRepository.sites.map { it.code })
+        val sb = StringBuilder()
+        sb.appendLine("# 论坛签到助手 Cookie 导出（测试版·明文）")
+        sb.appendLine("# 格式: code|name|url|cookie")
+        if (map.isEmpty()) {
+            sb.appendLine("# 本机暂无已保存的 Cookie")
+        } else {
+            SiteRepository.sites.forEach { site ->
+                val c = map[site.code] ?: return@forEach
+                sb.appendLine(listOf(site.code, site.name, site.url, c).joinToString("|"))
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 测试版：把 Cookie 导出为 txt 写入本机「下载/Download」文件夹。
+     * 使用 MediaStore（兼容 targetSdk 35 的分区存储），无需存储权限、不联网。
+     * 成功返回文件名，失败返回以「失败」开头的说明。
+     */
+    fun saveCookiesToDownload(): String {
+        val content = exportCookiesAsTxt()
+        val name = "forum_cookies_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.txt"
+        return try {
+            val resolver = getApplication<Application>().contentResolver
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return "失败：无法创建下载文件"
+                resolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    ?: return "失败：无法写入下载文件"
+            } else {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                java.io.File(dir, name).writeText(content, Charsets.UTF_8)
+            }
+            name
+        } catch (e: Exception) {
+            "失败：${e.message ?: e.javaClass.simpleName}"
+        }
+    }
 
     fun setSiteHidden(code: String, hidden: Boolean) =
         viewModelScope.launch { settingsStore.setSiteHidden(code, hidden) }
