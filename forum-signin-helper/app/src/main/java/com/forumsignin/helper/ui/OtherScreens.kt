@@ -44,9 +44,6 @@ import com.forumsignin.helper.SignState
 @Composable
 fun RecordsScreen(vm: MainViewModel) {
     val sites by vm.sites.collectAsStateWithLifecycle()
-    val todayGain by vm.todayGain.collectAsStateWithLifecycle()
-    val totalPoints by vm.totalPoints.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var addFor by remember { mutableStateOf<String?>(null) }
 
     addFor?.let { code ->
@@ -62,26 +59,9 @@ fun RecordsScreen(vm: MainViewModel) {
         .padding(horizontal = 20.dp, vertical = 24.dp)) {
         Text("签到记录", fontSize = 34.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
-        Text("积分概览与逐站状态", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("各论坛今日签到积分", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
 
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))) {
-            Row(Modifier.fillMaxWidth().padding(20.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("今日领取", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("$todayGain", fontSize = 30.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("累计拥有", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("$totalPoints", fontSize = 30.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
         Text("签到成功的站点会自动解析积分；滑块站解析不到时，点站点右侧「+分」手动补录。",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
@@ -141,39 +121,6 @@ fun SettingsScreen(vm: MainViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle(initialValue = com.forumsignin.helper.AppSettings())
     val sites by vm.sites.collectAsStateWithLifecycle()
     val hidden by vm.hiddenCodes.collectAsStateWithLifecycle(emptySet())
-    var showExport by remember { mutableStateOf(false) }
-    val exportedText by remember(showExport) {
-        mutableStateOf(
-            if (showExport) {
-                val map = vm.exportCookiesPlain()
-                if (map.isEmpty()) "（本机暂无已保存的 Cookie）"
-                else map.entries.joinToString("\n\n") { "${it.key}:\n${it.value}" }
-            } else ""
-        )
-    }
-
-    if (showExport) {
-        AlertDialog(
-            onDismissRequest = { showExport = false },
-            title = { Text("导出 Cookie · 测试版（明文）") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("⚠ 仅用于本机开发调试，明文显示，公开版将移除此功能。请勿外发。",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(10.dp))
-                    Text(exportedText, fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.exportCookiesPlain() // 触发读取，实际内容显示于上方
-                    Toast.makeText(context, "内容已显示，请长按复制", Toast.LENGTH_SHORT).show()
-                }) { Text("知道了") }
-            },
-            dismissButton = { TextButton(onClick = { showExport = false }) { Text("关闭") } }
-        )
-    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp, vertical = 24.dp)) {
@@ -220,10 +167,14 @@ fun SettingsScreen(vm: MainViewModel) {
         Spacer(Modifier.height(16.dp))
         Text("凭据与备份（测试版）", fontSize = 17.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
-        Button(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("导出 Cookie（测试版·明文）")
+        Button(onClick = {
+            val name = vm.saveCookiesToDownload()
+            val msg = if (name.startsWith("失败")) name else "已导出到 下载/$name"
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("导出 Cookie 到下载文件夹（测试版·明文 txt）")
         }
-        Text("手机端仍为测试阶段，导出功能用于开发调试；正式公开版会移除并恢复加密校验。",
+        Text("明文 txt 保存到本机「下载」文件夹，供你上传到电脑做站点分析；含登录凭据，请勿外发。正式公开版会移除此功能。",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp))
     }
