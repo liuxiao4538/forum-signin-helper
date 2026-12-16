@@ -43,10 +43,10 @@ enum class SignState(val label: String) {
 
 /**
  * 站点配置。对应交接手册的数据模型 Site + SigninRule。
- * 首批仅 S1/S2/S5 三站（已实测解析）。
+ * 首批 13 站：S1/S2/S5 已实测规则，其余 10 站待适配（规则未实测）。
  */
 data class SiteConfig(
-    val code: String,              // 代号 S1/S2/S5
+    val code: String,              // 代号 S1~S13
     val name: String,              // 站点名称
     val url: String,               // 论坛首页
     val signinUrl: String,         // 签到页 URL
@@ -57,6 +57,8 @@ data class SiteConfig(
     val hasSlider: Boolean,        // 是否有滑块验证（固定手动）
     val successKeywords: List<String>,  // 成功判定关键字
     val alreadyKeywords: List<String>,  // 已签判定关键字
+    val ruleReady: Boolean = false,      // 签到规则是否已实测适配
+    val note: String = "",               // 站点备注（待适配原因等）
     var mode: SignMode = defaultMode,    // 用户覆盖后的当前模式
     var state: SignState = SignState.IDLE,
     var lastResult: String = "",
