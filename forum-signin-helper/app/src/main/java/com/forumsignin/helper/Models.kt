@@ -5,8 +5,8 @@ package com.forumsignin.helper
  * D1 决策：AUTO/MANUAL 不再是站点写死标签，而是用户可切换偏好。
  */
 enum class SignMode(val label: String) {
-    AUTO("一键签"),       // 打开 App 自动签（免交互站点）
-    MANUAL("自己选");     // WebView 打开，用户手动完成
+    AUTO("自动"),       // 打开 App 自动签（免交互站点）
+    MANUAL("手动");     // WebView 打开，用户手动完成
 
     companion object {
         fun from(value: String): SignMode =
@@ -63,5 +63,6 @@ data class SiteConfig(
     var state: SignState = SignState.IDLE,
     var lastResult: String = "",
     var continuousDays: Int = 0,
-    var points: Int = 0
+    var points: Int = 0,
+    var todayGain: Int = 0   // 今日领取积分（跨天由存档逻辑清零）
 )
