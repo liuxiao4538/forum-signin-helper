@@ -157,8 +157,9 @@ class SignInEngine(
      */
     private fun extractPoints(body: String): Int {
         val patterns = listOf(
-            Regex("""(?:积分|天使币|金币|点数|奖励)\s*\+?\s*(\d+)"""),
-            Regex("""\+(\d+)\s*(?:积分|币|点)""")
+            Regex("""(?:积分|天使币|金币|点数|奖励|酱油|KFB)\s*\+?\s*(\d+)"""),
+            Regex("""\+(\d+)\s*(?:积分|币|点|瓶)"""),
+            Regex("""(?:酱油|KFB)\s*(\d+)\s*(?:瓶|点)?""")
         )
         for (p in patterns) {
             val m = p.find(body)
