@@ -129,8 +129,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (fill) buildSignText(template, digits) else template
     }
 
+    /** 手动签到完成后标记该站为已签到（滑块等 WebView 手动站点回调） */
+    fun markSigned(code: String) {
+        val site = SiteRepository.find(code) ?: return
+        site.state = SignState.SIGNED
+        site.lastResult = "已完成签到（手动）"
+        site.continuousDays += 1
+        refreshCookies()
+        _toast.value = "${site.name}：已标记为已签到"
+    }
+
     /** 执行单个站点签到 */
     fun signIn(site: SiteConfig) = viewModelScope.launch {
+        // 待适配站点：无实测规则，明确提示，不假装能签
+        if (!site.ruleReady) {
+            site.state = SignState.MANUAL_REQUIRED
+            site.lastResult = "签到规则待适配：请到登录页手动完成，或提供该站签到页信息"
+            refresh()
+            _toast.value = "${site.name}：${site.lastResult}"
+            return@launch
+        }
         _busy.value = true
         val cookie = cookieStore.get(site.code)
         // 校准：本地没有 Cookie 却要签到，直接提示登录，不进引擎误判
@@ -159,7 +177,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _busy.value = true
         var count = 0
         val st = settingsStore.settings.first()
-        SiteRepository.sites.filter { !SiteRepository.requiresManual(it) }.forEach { site ->
+        SiteRepository.sites.filter { it.ruleReady && !SiteRepository.requiresManual(it) }.forEach { site ->
             val cookie = cookieStore.get(site.code)
             if (cookie.isBlank()) {
                 site.state = SignState.NEED_LOGIN
