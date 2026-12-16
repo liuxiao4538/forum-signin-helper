@@ -8,12 +8,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 页面导航 */
 sealed class Screen(val route: String) {
-    object Home : Screen("home")       // 首页/总览
-    object Sites : Screen("sites")     // 站点/签到列表
-    object Records : Screen("records") // 积分/记录
+    object Home : Screen("home")
+    object Sites : Screen("sites")
+    object Records : Screen("records")
     object Settings : Screen("settings")
     object About : Screen("about")
 }
@@ -24,11 +27,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = SignInEngine()
 
     val settings = settingsStore.settings
-    val siteModes = settingsStore.siteModes()
-    val siteMoods = settingsStore.siteMoods()
-    val siteSays = settingsStore.siteSays()
+    val hiddenCodes = settingsStore.hiddenCodes
+    val moods = settingsStore.siteMoods()
+    val says = settingsStore.siteSays()
 
-    // 已登录（有 Cookie）的站点代号集合
     private val _loggedInCodes = MutableStateFlow<Set<String>>(emptySet())
     val loggedInCodes: StateFlow<Set<String>> = _loggedInCodes.asStateFlow()
 
@@ -41,80 +43,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
-    // 逐站心情 / 留言（从设置读取，UI 可改）
     private val _moods = MutableStateFlow<Map<String, String>>(emptyMap())
-    val moods: StateFlow<Map<String, String>> = _moods.asStateFlow()
+    val moodsState: StateFlow<Map<String, String>> = _moods.asStateFlow()
     private val _says = MutableStateFlow<Map<String, String>>(emptyMap())
-    val says: StateFlow<Map<String, String>> = _says.asStateFlow()
+    val saysState: StateFlow<Map<String, String>> = _says.asStateFlow()
+
+    // 汇总积分：今日领取 / 累计拥有
+    private val _todayGain = MutableStateFlow(0)
+    val todayGain: StateFlow<Int> = _todayGain.asStateFlow()
+    private val _totalPoints = MutableStateFlow(0)
+    val totalPoints: StateFlow<Int> = _totalPoints.asStateFlow()
 
     init {
+        // 恢复签到存档（含跨天重置）+ 心情/留言
         viewModelScope.launch {
-            siteModes.collect { map ->
-                map.forEach { (code, modeName) ->
-                    SiteRepository.find(code)?.mode = SignMode.from(modeName)
+            settingsStore.signArchives.collect { map ->
+                val today = todayStr()
+                map.forEach { (code, raw) ->
+                    val site = SiteRepository.find(code) ?: return@forEach
+                    val a = decodeArchive(raw)
+                    if (a.date == today) {
+                        site.state = a.state
+                        site.continuousDays = a.continuousDays
+                        site.points = a.totalPoints
+                        site.todayGain = a.todayGain
+                        site.lastResult = if (a.state == SignState.SIGNED || a.state == SignState.ALREADY)
+                            "今日已完成" else ""
+                    } else {
+                        // 跨天：重置签到态与今日积分，保留累计积分与连续天数
+                        site.state = SignState.IDLE
+                        site.todayGain = 0
+                        site.lastResult = ""
+                    }
                 }
+                recalcPoints()
                 refresh()
             }
         }
-        viewModelScope.launch {
-            siteMoods.collect { _moods.value = it }
-        }
-        viewModelScope.launch {
-            siteSays.collect { _says.value = it }
-        }
+        viewModelScope.launch { moods.collect { _moods.value = it } }
+        viewModelScope.launch { says.collect { _says.value = it } }
         refreshCookies()
     }
 
-    private fun refresh() {
-        _sites.value = SiteRepository.sites.toList()
+    private fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+
+    private fun decodeArchive(raw: String): SignArchive {
+        if (raw.isBlank()) return SignArchive()
+        val p = raw.split("|")
+        if (p.size < 5) return SignArchive()
+        return SignArchive(
+            state = SignState.from(p[0]),
+            date = p[1],
+            continuousDays = p[2].toIntOrNull() ?: 0,
+            totalPoints = p[3].toIntOrNull() ?: 0,
+            todayGain = p[4].toIntOrNull() ?: 0
+        )
     }
 
-    /** 刷新已登录站点状态（登录页返回后调用） */
+    private fun encodeArchive(site: SiteConfig): String = listOf(
+        site.state.name, todayStr(), site.continuousDays, site.points, site.todayGain
+    ).joinToString("|")
+
+    /** 持久化单站存档 */
+    private fun persist(site: SiteConfig) {
+        viewModelScope.launch { settingsStore.saveArchive(site.code, encodeArchive(site)) }
+    }
+
+    private fun recalcPoints() {
+        _todayGain.value = SiteRepository.sites.sumOf { it.todayGain }
+        _totalPoints.value = SiteRepository.sites.sumOf { it.points }
+    }
+
+    private fun refresh() { _sites.value = SiteRepository.sites.toList() }
+
     fun refreshCookies() {
         _loggedInCodes.value = SiteRepository.sites
-            .filter { cookieStore.has(it.code) }
-            .map { it.code }
-            .toSet()
+            .filter { cookieStore.has(it.code) }.map { it.code }.toSet()
         refresh()
     }
 
     fun hasCookie(code: String): Boolean = cookieStore.has(code)
 
-    /** 手动导入 Cookie（用户从浏览器复制粘贴） */
     fun importCookie(code: String, cookie: String) {
-        if (cookie.isBlank()) {
-            _toast.value = "Cookie 不能为空"
-            return
-        }
+        if (cookie.isBlank()) { _toast.value = "Cookie 不能为空"; return }
         cookieStore.save(code, cookie.trim())
         refreshCookies()
         _toast.value = "Cookie 已加密保存"
     }
 
-    /** 清除某站 Cookie */
     fun clearCookie(code: String) {
         cookieStore.remove(code)
         refreshCookies()
         _toast.value = "已清除登录态"
     }
 
-    /** 导出全部 Cookie（供备份，调用方再加密） */
-    fun exportCookies(): Map<String, String> =
+    /** 测试版：导出全部 Cookie 明文（仅本机调试用，公开版应移除） */
+    fun exportCookiesPlain(): Map<String, String> =
         cookieStore.exportAll(SiteRepository.sites.map { it.code })
 
-    fun setSiteMode(site: SiteConfig, mode: SignMode) {
-        site.mode = mode
-        refresh()
-        viewModelScope.launch { settingsStore.setSiteMode(site.code, mode) }
-    }
+    fun setSiteHidden(code: String, hidden: Boolean) =
+        viewModelScope.launch { settingsStore.setSiteHidden(code, hidden) }
 
-    fun setSiteMood(code: String, mood: String) {
+    fun setSiteMood(code: String, mood: String) =
         viewModelScope.launch { settingsStore.setSiteMood(code, mood) }
-    }
-
-    fun setSiteSay(code: String, say: String) {
+    fun setSiteSay(code: String, say: String) =
         viewModelScope.launch { settingsStore.setSiteSay(code, say) }
-    }
 
     fun setAuto(v: Boolean) = viewModelScope.launch { settingsStore.setAutoSignIn(v) }
     fun setText(v: String) = viewModelScope.launch { settingsStore.setSignText(v) }
@@ -122,39 +155,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFill(v: Boolean) = viewModelScope.launch { settingsStore.setFillEnabled(v) }
     fun setUnlock(v: Boolean) = viewModelScope.launch { settingsStore.setUnlock(v) }
 
-    /** 组装某站的最终结果文本：站点留言优先，空则用全局 D2 模板+随机后缀 */
-    private fun finalSignText(code: String, globalTemplate: String, digits: Int, fill: Boolean): String {
+    private fun finalSignText(code: String, tpl: String, digits: Int, fill: Boolean): String {
         val perSite = _says.value[code].orEmpty()
-        val template = if (perSite.isNotBlank()) perSite else globalTemplate
+        val template = if (perSite.isNotBlank()) perSite else tpl
         return if (fill) buildSignText(template, digits) else template
     }
 
-    /** 手动签到完成后标记该站为已签到（滑块等 WebView 手动站点回调） */
+    /** 手动签到完成后标记（滑块 WebView 回调）。积分未知记为 0，可在记录页补录 */
     fun markSigned(code: String) {
         val site = SiteRepository.find(code) ?: return
+        if (site.state != SignState.SIGNED && site.state != SignState.ALREADY) {
+            site.continuousDays += 1
+        }
         site.state = SignState.SIGNED
         site.lastResult = "已完成签到（手动）"
-        site.continuousDays += 1
+        persist(site)
+        recalcPoints()
         refreshCookies()
         _toast.value = "${site.name}：已标记为已签到"
     }
 
-    /** 执行单个站点签到 */
+    /** 用户手动补录积分（滑块站等引擎解析不到的场景） */
+    fun addPoints(code: String, delta: Int) {
+        val site = SiteRepository.find(code) ?: return
+        site.points += delta
+        site.todayGain += delta
+        persist(site)
+        recalcPoints()
+        refresh()
+        _toast.value = "${site.name}：已记录 +$delta 积分"
+    }
+
     fun signIn(site: SiteConfig) = viewModelScope.launch {
-        // 待适配站点：无实测规则，明确提示，不假装能签
         if (!site.ruleReady) {
             site.state = SignState.MANUAL_REQUIRED
-            site.lastResult = "签到规则待适配：请到登录页手动完成，或提供该站签到页信息"
+            site.lastResult = "签到规则待适配：请到登录页手动完成"
+            persist(site)
             refresh()
             _toast.value = "${site.name}：${site.lastResult}"
             return@launch
         }
         _busy.value = true
         val cookie = cookieStore.get(site.code)
-        // 校准：本地没有 Cookie 却要签到，直接提示登录，不进引擎误判
         if (cookie.isBlank()) {
             site.state = SignState.NEED_LOGIN
-            site.lastResult = "未登录：请先在本站完成登录并保存 Cookie"
+            site.lastResult = "未登录：请先完成登录并保存 Cookie"
+            persist(site)
             refresh()
             _busy.value = false
             _toast.value = "${site.name}：${site.lastResult}"
@@ -164,15 +210,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val mood = _moods.value[site.code].orEmpty().ifBlank { "kx" }
         val say = finalSignText(site.code, st.signTextTemplate, st.randomDigits, st.fillTextEnabled)
         val result = engine.signIn(site, cookie, mood, say)
-        site.state = result.state
-        site.lastResult = result.message
-        if (result.state == SignState.SIGNED) site.continuousDays += 1
-        refresh()
+        onSignResult(site, result)
         _busy.value = false
-        _toast.value = "${site.name}：${result.message}"
     }
 
-    /** 批量自动签到（首页按钮）：只跑非手动站点 */
+    /** 批量签到：规则已适配 + 非滑块站点 */
     fun signInAllAuto() = viewModelScope.launch {
         _busy.value = true
         var count = 0
@@ -182,18 +224,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (cookie.isBlank()) {
                 site.state = SignState.NEED_LOGIN
                 site.lastResult = "未登录，跳过"
+                persist(site)
                 return@forEach
             }
             val mood = _moods.value[site.code].orEmpty().ifBlank { "kx" }
             val say = finalSignText(site.code, st.signTextTemplate, st.randomDigits, st.fillTextEnabled)
             val result = engine.signIn(site, cookie, mood, say)
-            site.state = result.state
-            site.lastResult = result.message
+            onSignResult(site, result)
             if (result.state == SignState.SIGNED) count++
         }
-        refresh()
         _busy.value = false
         _toast.value = "自动签到完成：成功 $count 站"
+    }
+
+    private fun onSignResult(site: SiteConfig, result: SignInEngine.Result) {
+        site.state = result.state
+        site.lastResult = result.message
+        if (result.state == SignState.SIGNED) {
+            site.continuousDays += 1
+            site.points += result.points
+            site.todayGain += result.points
+        }
+        persist(site)
+        recalcPoints()
+        refresh()
+        _toast.value = "${site.name}：${result.message}"
     }
 
     fun clearToast() { _toast.value = null }
