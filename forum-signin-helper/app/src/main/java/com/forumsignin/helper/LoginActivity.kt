@@ -2,9 +2,13 @@ package com.forumsignin.helper
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -47,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.forumsignin.helper.ui.theme.ForumSignInTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 应用内 WebView 页（非系统浏览器），两种模式：
@@ -140,6 +147,45 @@ fun WebPageScreen(
     var loading by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(0) }
     var hadSaved by remember { mutableStateOf(!relogin && cookieStore.get(code).isNotBlank()) }
+    val webView = remember { WebView(context) }
+
+    // 测试版：把当前 WebView 页面的 HTML 导出到 Download，供用户上传做站点规则分析。
+    // 只导出 DOM 结构（outerHTML），不涉及 Cookie；formhash/sid 等动态值在后续解析时按字段忽略。
+    fun exportCurrentHtml() {
+        webView.evaluateJavascript("document.documentElement.outerHTML") { raw ->
+            val html = try {
+                org.json.JSONObject(raw).getString("")
+            } catch (e: Exception) {
+                raw.trim('"')
+            }
+            if (html.isBlank()) {
+                Toast.makeText(context, "导出失败：页面为空", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
+            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+            val name = "page_${code}_${ts}.html"
+            try {
+                val resolver = context.contentResolver
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/html")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri == null) { Toast.makeText(context, "导出失败：无法创建文件", Toast.LENGTH_SHORT).show(); return@evaluateJavascript }
+                    resolver.openOutputStream(uri)?.use { it.write(html.toByteArray(Charsets.UTF_8)) }
+                } else {
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dir.exists()) dir.mkdirs()
+                    java.io.File(dir, name).writeText(html, Charsets.UTF_8)
+                }
+                Toast.makeText(context, "已导出到 下载/$name", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "导出失败：${e.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // 顶部栏
@@ -176,7 +222,7 @@ fun WebPageScreen(
         // WebView
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
+                webView.apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
@@ -230,6 +276,13 @@ fun WebPageScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { exportCurrentHtml() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("导出当前页 HTML（测试版·供分析）")
+                }
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         if (isSign) {
