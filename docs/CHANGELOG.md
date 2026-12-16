@@ -6,6 +6,24 @@
 
 ---
 
+## v1.8 — 2026-12-17
+
+> 依据用户上传的 Cookie 导出 txt 做带登录态实测（对应 APK `论坛签到助手-v1.7-debug.apk`）
+
+**新增**
+- 实测解析文档新增「八、带 Cookie 实测」：记录 S1/S3/S4/S5 四站在沙箱里带登录态的真实请求结果、可确认事实与失败现象
+
+**删除**
+- 探测用的临时 HTML/页面缓存（含登录态痕迹）全部清理，不保留 cookie 与页面快照
+
+**修改**
+- **S4 南+ 入口修正**：`signinUrl` 由 `index.php` 改为实测入口 `https://bbs.south-plus.org/plugin.php?H_name-tasks.html`（从该站首页真实链接取得；旧文档写的 `hm_tasks` 返回「插件无前台显示」，系错误）
+- S4 `system` 由「待确认」改为 `Pu!mdHd`，备注补任务流程与 18h 冷却
+
+> 实测结论：S1 引擎提交参数（formhash/qdxq/todaysay/qdmode/operation）与页面一致，未改引擎；S3 被 403 WAF 拦、S5 连接超时，均未读到页面，不写规则、不标 ruleReady。Cookie 仅内存使用、未外发。
+
+---
+
 ## v1.7 — 2026-12-17
 
 > 依据用户第三轮反馈 2 条修改（对应 APK `论坛签到助手-v1.6-debug.apk`）
