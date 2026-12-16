@@ -34,7 +34,7 @@ object SiteRepository {
         ),
         SiteConfig(
             code = "S5", name = "老王论坛", url = "https://laowang.vip/",
-            signinUrl = "https://laowang.vip/plugin.php?id=lk_sign&ds=1",
+            signinUrl = "https://laowang.vip/plugin.php?id=k_misign:sign&mobile=2",
             template = SignTemplate.LK_SIGN, system = "Discuz", colorHex = "#FFC766",
             defaultMode = SignMode.MANUAL, hasSlider = true,
             successKeywords = listOf("验证成功"),
@@ -121,7 +121,10 @@ object SiteRepository {
         sites.forEach { it.mode = it.defaultMode }
     }
 
-    /** 需要手动的站点：滑块站点 或 用户选择「自己选」 */
+    /**
+     * 需要手动的站点：仅看站点能力（滑块 / 规则未适配）。
+     * D1 签到模式开关已按要求移除，不再让用户选模式。
+     */
     fun requiresManual(site: SiteConfig): Boolean =
-        site.hasSlider || site.mode == SignMode.MANUAL
+        site.hasSlider || !site.ruleReady
 }
