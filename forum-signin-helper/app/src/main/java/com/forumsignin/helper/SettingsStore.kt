@@ -7,19 +7,29 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "forum_signin_settings")
 
-/** 全局设置（D1/D2） */
+/** 全局设置（D2：填字；D3：导出校验） */
 data class AppSettings(
-    val autoSignIn: Boolean = true,        // 打开 App 自动签到
-    val signTextTemplate: String = "每日签到",  // D2 填字模板
-    val randomDigits: Int = 3,             // D2 随机位数
-    val fillTextEnabled: Boolean = true,   // D2 是否启用填字
-    val requireUnlockForExport: Boolean = true  // 导出凭据校验（默认建议）
+    val autoSignIn: Boolean = true,
+    val signTextTemplate: String = "每日签到",
+    val randomDigits: Int = 3,
+    val fillTextEnabled: Boolean = true,
+    val requireUnlockForExport: Boolean = false  // 测试版默认关，方便导出 Cookie 调试
+)
+
+/** 单站签到存档：状态 + 日期 + 积分。跨天由 loadSignArchive 重置签到态。 */
+data class SignArchive(
+    val state: SignState = SignState.IDLE,
+    val date: String = "",        // yyyy-MM-dd，最后签到日期
+    val continuousDays: Int = 0,
+    val totalPoints: Int = 0,
+    val todayGain: Int = 0
 )
 
 class SettingsStore(private val context: Context) {
@@ -29,11 +39,11 @@ class SettingsStore(private val context: Context) {
         val DIGITS = intPreferencesKey("random_digits")
         val FILL = booleanPreferencesKey("fill_text_enabled")
         val UNLOCK = booleanPreferencesKey("require_unlock_export")
-        // 每站模式：mode_S1 / mode_S2 ...
-        fun mode(code: String) = stringPreferencesKey("mode_$code")
-        // 每站签到心情：mood_S1 ...
+        val HIDDEN = stringSetPreferencesKey("hidden_sites")
+        // 每站签到存档：arc_S1 = "状态|日期|连续|累计积分|今日积分"
+        fun arc(code: String) = stringPreferencesKey("arc_$code")
+        // 每站心情/留言（保留，D1 模式键已弃用不再读写）
         fun mood(code: String) = stringPreferencesKey("mood_$code")
-        // 每站今日留言：say_S1 ...
         fun say(code: String) = stringPreferencesKey("say_$code")
     }
 
@@ -43,7 +53,7 @@ class SettingsStore(private val context: Context) {
             signTextTemplate = p[Keys.TEXT] ?: "每日签到",
             randomDigits = p[Keys.DIGITS] ?: 3,
             fillTextEnabled = p[Keys.FILL] ?: true,
-            requireUnlockForExport = p[Keys.UNLOCK] ?: true
+            requireUnlockForExport = p[Keys.UNLOCK] ?: false
         )
     }
 
@@ -53,27 +63,30 @@ class SettingsStore(private val context: Context) {
     suspend fun setFillEnabled(v: Boolean) = edit { it[Keys.FILL] = v }
     suspend fun setUnlock(v: Boolean) = edit { it[Keys.UNLOCK] = v }
 
-    suspend fun setSiteMode(code: String, mode: SignMode) = edit { it[Keys.mode(code)] = mode.name }
-    fun siteModes(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
-        SiteRepository.sites.associate { site ->
-            site.code to (p[Keys.mode(site.code)] ?: site.defaultMode.name)
-        }
+    /** 隐藏站点代号集合 */
+    val hiddenCodes: Flow<Set<String>> = context.dataStore.data.map { p ->
+        p[Keys.HIDDEN] ?: emptySet()
+    }
+    suspend fun setHiddenCodes(codes: Set<String>) = edit { it[Keys.HIDDEN] = codes }
+    suspend fun setSiteHidden(code: String, hidden: Boolean) = edit { p ->
+        val cur = p[Keys.HIDDEN] ?: emptySet()
+        p[Keys.HIDDEN] = if (hidden) cur + code else cur - code
     }
 
-    /** 每站心情（D1 之外新增）：默认 kx 开心 */
+    /** 签到存档（原始字符串），ViewModel 负责解析与跨天重置 */
+    val signArchives: Flow<Map<String, String>> = context.dataStore.data.map { p ->
+        SiteRepository.sites.associate { site -> site.code to (p[Keys.arc(site.code)] ?: "") }
+    }
+    suspend fun saveArchive(code: String, raw: String) = edit { it[Keys.arc(code)] = raw }
+
     suspend fun setSiteMood(code: String, mood: String) = edit { it[Keys.mood(code)] = mood }
     fun siteMoods(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
-        SiteRepository.sites.associate { site ->
-            site.code to (p[Keys.mood(site.code)] ?: "kx")
-        }
+        SiteRepository.sites.associate { site -> site.code to (p[Keys.mood(site.code)] ?: "kx") }
     }
 
-    /** 每站今日留言模板：默认空（空则用全局 D2 模板） */
     suspend fun setSiteSay(code: String, say: String) = edit { it[Keys.say(code)] = say }
     fun siteSays(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
-        SiteRepository.sites.associate { site ->
-            site.code to (p[Keys.say(site.code)] ?: "")
-        }
+        SiteRepository.sites.associate { site -> site.code to (p[Keys.say(site.code)] ?: "") }
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
