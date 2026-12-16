@@ -51,10 +51,10 @@ object SiteRepository {
         ),
         SiteConfig(
             code = "S4", name = "南+论坛", url = "https://bbs.south-plus.org/",
-            signinUrl = "https://bbs.south-plus.org/index.php", template = SignTemplate.CUSTOM,
-            system = "待确认", colorHex = "#B39DDB", defaultMode = SignMode.MANUAL,
+            signinUrl = "https://bbs.south-plus.org/plugin.php?H_name-tasks.html", template = SignTemplate.CUSTOM,
+            system = "Pu!mdHd", colorHex = "#B39DDB", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "探测超时，系统待确认"
+            ruleReady = false, note = "任务页 H_name-tasks：领取任务→领取奖励，日常约18h冷却；签到页响应偏慢"
         ),
         SiteConfig(
             code = "S6", name = "99Gal", url = "https://bbs.99gal.com/",
