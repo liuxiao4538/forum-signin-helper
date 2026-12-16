@@ -2,6 +2,7 @@
 
 package com.forumsignin.helper.ui
 
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -42,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.forumsignin.helper.LoginActivity
 import com.forumsignin.helper.MainViewModel
+import com.forumsignin.helper.MOOD_OPTIONS
 import com.forumsignin.helper.SignMode
 import com.forumsignin.helper.SignState
 import com.forumsignin.helper.SiteConfig
@@ -51,6 +56,8 @@ fun SitesScreen(vm: MainViewModel) {
     val sites by vm.sites.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val loggedInCodes by vm.loggedInCodes.collectAsStateWithLifecycle()
+    val moods by vm.moods.collectAsStateWithLifecycle()
+    val says by vm.says.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var cookieDialogSite by remember { mutableStateOf<SiteConfig?>(null) }
@@ -63,6 +70,27 @@ fun SitesScreen(vm: MainViewModel) {
             vm.refreshCookies()
             Toast.makeText(context, "登录态已更新", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** 打开登录页；relogin=true 时先清除该域 Cookie，显示干净登录表单 */
+    fun openLogin(site: SiteConfig, relogin: Boolean) {
+        if (relogin) {
+            // 1) 清 App 内保存的 Cookie
+            vm.clearCookie(site.code)
+            // 2) 清 WebView CookieManager 中该域 Cookie
+            runCatching {
+                val cm = CookieManager.getInstance()
+                val raw = cm.getCookie(site.url) ?: ""
+                raw.split(";").map { it.trim() }.filter { it.contains("=") }.forEach { kv ->
+                    val name = kv.substringBefore("=")
+                    cm.setCookie(site.url, "$name=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")
+                }
+                cm.flush()
+            }
+        }
+        loginLauncher.launch(
+            LoginActivity.createIntent(context, site.code, site.name, site.url, relogin)
+        )
     }
 
     cookieDialogSite?.let { site ->
@@ -109,7 +137,12 @@ fun SitesScreen(vm: MainViewModel) {
                             Text(site.system + " · " + site.template.label, fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Pill(site.state.label, when (site.state) {
+                        // 状态徽章校准：未登录时不再显示误导性的 NEED_LOGIN 红标
+                        val badge = when {
+                            site.state == SignState.NEED_LOGIN && !loggedIn -> "未登录"
+                            else -> site.state.label
+                        }
+                        Pill(badge, when (site.state) {
                             SignState.SIGNED, SignState.ALREADY -> MaterialTheme.colorScheme.primary
                             SignState.NEED_LOGIN, SignState.MANUAL_REQUIRED -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.secondary
@@ -132,6 +165,26 @@ fun SitesScreen(vm: MainViewModel) {
                             )
                         }
                     }
+
+                    // 自动签到输入：心情选择 + 今天想说什么（仅非滑块站点有意义）
+                    if (!site.hasSlider) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("自动签到内容", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        MoodSelector(
+                            selected = moods[site.code].orEmpty().ifBlank { "kx" },
+                            onSelect = { vm.setSiteMood(site.code, it) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TextField(
+                            value = says[site.code].orEmpty(),
+                            onValueChange = { vm.setSiteSay(site.code, it) },
+                            label = { Text("今天想说的话（留空用全局模板）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     if (site.hasSlider) {
                         Spacer(Modifier.height(8.dp))
                         Text("⚠ 本站含滑块验证，固定「自己选」，需在登录页手动完成。",
@@ -154,7 +207,7 @@ fun SitesScreen(vm: MainViewModel) {
                         ) { Text(if (busy) "…" else "立即签到") }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(
-                            onClick = { loginLauncher.launch(LoginActivity.createIntent(context, site.code, site.name, site.url)) },
+                            onClick = { openLogin(site, relogin = loggedIn) },
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) { Text(if (loggedIn) "重新登录" else "登录") }
@@ -166,6 +219,31 @@ fun SitesScreen(vm: MainViewModel) {
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("使用 Cookie 登录") }
                 }
+            }
+        }
+    }
+}
+
+/** 心情下拉选择（dsu_paulsign 常见心情，值需按本站核实） */
+@Composable
+private fun MoodSelector(selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentLabel = MOOD_OPTIONS.find { it.first == selected }?.second ?: "开心"
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        TextField(
+            value = currentLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("签到心情") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.fillMaxWidth().menuAnchor()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            MOOD_OPTIONS.forEach { (value, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = { onSelect(value); expanded = false }
+                )
             }
         }
     }

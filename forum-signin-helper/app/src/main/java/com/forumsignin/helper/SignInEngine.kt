@@ -2,11 +2,12 @@ package com.forumsignin.helper
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * 签到规则引擎（骨架版）。
+ * 签到规则引擎。
  *
  * 设计原则（引自交接手册）：
  * - 按插件模板分派：dsu_paulsign / lk_sign / custom。
@@ -14,8 +15,11 @@ import okhttp3.Request
  * - 滑块/验证码站点不自动绕过，交给 WebView 手动。
  * - 签名档随机数字：只防内容重复，不承诺绕过风控。
  *
- * 注意：本引擎是"可运行的框架"。真正能否签成功，取决于用户在本 App
- * 内保存的登录态 Cookie；没有有效登录态时返回 NEED_LOGIN，不代登录。
+ * 登录态：由调用方传入该站在 App 内保存的 Cookie，随请求带上。
+ * 无 Cookie 时才返回 NEED_LOGIN，且绝不冒充登录成功。
+ *
+ * ⚠️ 参数署名与提交 action 依 Discuz dsu_paulsign 通用约定实现，
+ * 未经真机抓包核实。不同站点/插件版本字段名可能不同，需按实际抓包校准。
  */
 class SignInEngine(
     private val client: OkHttpClient = OkHttpClient()
@@ -26,34 +30,55 @@ class SignInEngine(
         val message: String
     )
 
-    /** 对单个站点执行签到（仅 AUTO 站点调用） */
-    suspend fun signIn(site: SiteConfig): Result = withContext(Dispatchers.IO) {
+    /**
+     * 对单个站点执行签到。
+     * @param cookie 该站已保存的登录态 Cookie（来自 CookieStore），空串表示未登录
+     * @param mood 心情选项（dsu_paulsign 的 qdxq 值）
+     * @param message 今日想说的话（已含 D2 随机后缀）
+     */
+    suspend fun signIn(
+        site: SiteConfig,
+        cookie: String = "",
+        mood: String = "kx",
+        message: String = ""
+    ): Result = withContext(Dispatchers.IO) {
         if (SiteRepository.requiresManual(site)) {
             return@withContext Result(SignState.MANUAL_REQUIRED, "该站点需手动完成（滑块/验证码/自己选心情）")
         }
 
+        // 无登录态 Cookie：明确告知，不冒进请求，也不假装成功
+        if (cookie.isBlank()) {
+            return@withContext Result(SignState.NEED_LOGIN, "尚未登录该站，请先在站点页完成登录")
+        }
+
         try {
-            // 1) 打开签到页，读取返回内容判断登录态与今日状态
-            val request = Request.Builder()
+            // 1) 带 Cookie 打开签到页，读取表单（formhash）与今日状态
+            val pageReq = Request.Builder()
                 .url(site.signinUrl)
                 .header("User-Agent", UA)
+                .header("Cookie", cookie)
                 .build()
-            val response = client.newCall(request).execute()
-            val body = response.body?.string().orEmpty()
-
-            // 2) 未登录检测（Discuz 未登录访问签到页会跳转/提示登录）
-            if (looksNotLoggedIn(body)) {
-                return@withContext Result(SignState.NEED_LOGIN, "登录态失效，请在 App 内重新登录该站")
+            val pageBody = client.newCall(pageReq).execute().use { resp ->
+                resp.body?.string().orEmpty()
             }
 
-            // 3) 已签判定（优先级高于成功，避免重复签）
-            if (containsAny(body, site.alreadyKeywords)) {
+            // 2) 已签判定（优先，避免重复签）
+            if (containsAny(pageBody, site.alreadyKeywords)) {
                 return@withContext Result(SignState.ALREADY, "今日已签到，跳过")
             }
 
-            // 4) 按模板生成提交动作（骨架：真实 POST 参数需按站点表单补齐）
+            // 3) 提取 formhash。取不到说明登录态可能失效或页面结构不同
+            val formhash = extractFormhash(pageBody)
+            if (formhash.isBlank()) {
+                return@withContext Result(
+                    SignState.NEED_LOGIN,
+                    "未能从签到页读取登录态（formhash），请在 App 内重新登录该站"
+                )
+            }
+
+            // 4) 按模板构造提交
             when (site.template) {
-                SignTemplate.DSU_PAULSIGN -> dsuPaulSign(site)
+                SignTemplate.DSU_PAULSIGN -> dsuPaulSign(site, cookie, formhash, mood, message)
                 SignTemplate.LK_SIGN -> Result(SignState.MANUAL_REQUIRED, "该插件含滑块验证，固定手动")
                 SignTemplate.CUSTOM -> Result(SignState.MANUAL_REQUIRED, "自定义模板，请手动签到")
             }
@@ -62,24 +87,64 @@ class SignInEngine(
         }
     }
 
-    /** 模板 A：dsu_paulsign（选心情/不填签名 → 提交） */
-    private fun dsuPaulSign(site: SiteConfig): Result {
-        // 骨架：实际实现需向 plugin.php?id=dsu_paulsign:sign&op=sign 提交
-        // 心情参数与签名（D2：每日签到+3位随机数）需按站点表单构造。
-        // 这里先返回"需人工/待验证"，避免在无有效登录态时误判成功。
-        return Result(
-            SignState.MANUAL_REQUIRED,
-            "模板 ${site.template.label}：一键签规则待接入提交参数（需在 App 内保存该站登录态）"
-        )
+    /**
+     * 模板 A：dsu_paulsign 签到提交。
+     * ⚠️ 表单字段名/action 依通用约定，需真机抓包核实（见类注释）。
+     */
+    private fun dsuPaulSign(
+        site: SiteConfig,
+        cookie: String,
+        formhash: String,
+        mood: String,
+        message: String
+    ): Result {
+        val form = FormBody.Builder()
+            .add("formhash", formhash)
+            .add("qdxq", mood)              // 心情（如 kx 开心）
+            .add("todaysay", message)       // 今日想说的话
+            .add("qdmode", "1")             // 签到模式（通用约定，需核实）
+            .add("fastreply", "1")          // 快速回复（通用约定，需核实）
+            .build()
+
+        val req = Request.Builder()
+            .url(site.signinUrl + "&operation=qiandao&infloat=1&inajax=1")
+            .header("User-Agent", UA)
+            .header("Cookie", cookie)
+            .header("Referer", site.signinUrl)
+            .post(form)
+            .build()
+
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                when {
+                    containsAny(body, site.alreadyKeywords) ->
+                        Result(SignState.ALREADY, "今日已签到，跳过")
+                    containsAny(body, site.successKeywords) ->
+                        Result(SignState.SIGNED, "签到成功")
+                    else -> Result(
+                        SignState.FAILED,
+                        "已提交，但未识别到成功提示（需按本站实际返回校准关键字/参数）"
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Result(SignState.FAILED, "提交失败：${e.message ?: "未知错误"}")
+        }
     }
 
-    /** 未登录检测：Discuz 常见特征 */
-    private fun looksNotLoggedIn(body: String): Boolean {
-        val lower = body.lowercase()
-        return lower.contains("请先登录") ||
-               lower.contains("not login") ||
-               lower.contains("member.php?mod=logging") ||
-               lower.contains("登录")
+    /** 从签到页 HTML 提取 formhash（Discuz 通用特征） */
+    private fun extractFormhash(body: String): String {
+        val patterns = listOf(
+            Regex("""name=["']formhash["']\s+value=["']([0-9a-zA-Z]+)["']"""),
+            Regex("""value=["']([0-9a-zA-Z]+)["']\s+name=["']formhash["']"""),
+            Regex("""formhash[=:]["']?([0-9a-zA-Z]{6,})""")
+        )
+        for (p in patterns) {
+            val m = p.find(body)
+            if (m != null && m.groupValues.size > 1) return m.groupValues[1]
+        }
+        return ""
     }
 
     private fun containsAny(body: String, keywords: List<String>): Boolean =
@@ -90,6 +155,12 @@ class SignInEngine(
                 "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 ForumSignIn/1.0"
     }
 }
+
+/** dsu_paulsign 心情选项（value 依插件通用约定，需按本站核实） */
+val MOOD_OPTIONS = listOf(
+    "kx" to "开心", "nm" to "难过", "gg" to "搞怪", "ym" to "郁闷",
+    "hx" to "坏笑", "lq" to "流汗", "sk" to "思考", "xj" to "惊喜"
+)
 
 /** D2：生成带随机后缀的签名文本（只防重复内容，不承诺绕过风控） */
 fun buildSignText(template: String = "每日签到", digits: Int = 3): String {

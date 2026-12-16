@@ -31,6 +31,10 @@ class SettingsStore(private val context: Context) {
         val UNLOCK = booleanPreferencesKey("require_unlock_export")
         // 每站模式：mode_S1 / mode_S2 ...
         fun mode(code: String) = stringPreferencesKey("mode_$code")
+        // 每站签到心情：mood_S1 ...
+        fun mood(code: String) = stringPreferencesKey("mood_$code")
+        // 每站今日留言：say_S1 ...
+        fun say(code: String) = stringPreferencesKey("say_$code")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -53,6 +57,22 @@ class SettingsStore(private val context: Context) {
     fun siteModes(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
         SiteRepository.sites.associate { site ->
             site.code to (p[Keys.mode(site.code)] ?: site.defaultMode.name)
+        }
+    }
+
+    /** 每站心情（D1 之外新增）：默认 kx 开心 */
+    suspend fun setSiteMood(code: String, mood: String) = edit { it[Keys.mood(code)] = mood }
+    fun siteMoods(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
+        SiteRepository.sites.associate { site ->
+            site.code to (p[Keys.mood(site.code)] ?: "kx")
+        }
+    }
+
+    /** 每站今日留言模板：默认空（空则用全局 D2 模板） */
+    suspend fun setSiteSay(code: String, say: String) = edit { it[Keys.say(code)] = say }
+    fun siteSays(): Flow<Map<String, String>> = context.dataStore.data.map { p ->
+        SiteRepository.sites.associate { site ->
+            site.code to (p[Keys.say(site.code)] ?: "")
         }
     }
 

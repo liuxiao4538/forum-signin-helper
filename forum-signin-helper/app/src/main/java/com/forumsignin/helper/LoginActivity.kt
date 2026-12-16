@@ -64,13 +64,20 @@ class LoginActivity : ComponentActivity() {
         const val EXTRA_CODE = "site_code"
         const val EXTRA_NAME = "site_name"
         const val EXTRA_URL = "site_url"
+        const val EXTRA_RELOGIN = "relogin"
 
-        fun createIntent(context: android.content.Context, code: String, name: String, url: String): Intent =
-            Intent(context, LoginActivity::class.java).apply {
-                putExtra(EXTRA_CODE, code)
-                putExtra(EXTRA_NAME, name)
-                putExtra(EXTRA_URL, url)
-            }
+        fun createIntent(
+            context: android.content.Context,
+            code: String,
+            name: String,
+            url: String,
+            relogin: Boolean = false
+        ): Intent = Intent(context, LoginActivity::class.java).apply {
+            putExtra(EXTRA_CODE, code)
+            putExtra(EXTRA_NAME, name)
+            putExtra(EXTRA_URL, url)
+            putExtra(EXTRA_RELOGIN, relogin)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +87,7 @@ class LoginActivity : ComponentActivity() {
         val code = intent.getStringExtra(EXTRA_CODE) ?: ""
         val name = intent.getStringExtra(EXTRA_NAME) ?: "站点"
         val url = intent.getStringExtra(EXTRA_URL) ?: return
+        val relogin = intent.getBooleanExtra(EXTRA_RELOGIN, false)
 
         // 允许第三方 Cookie（Discuz 跨子域登录常用）
         CookieManager.getInstance().setAcceptCookie(true)
@@ -90,6 +98,7 @@ class LoginActivity : ComponentActivity() {
                     code = code,
                     name = name,
                     targetUrl = url,
+                    relogin = relogin,
                     cookieStore = cookieStore,
                     onFinish = {
                         setResult(Activity.RESULT_OK)
@@ -108,6 +117,7 @@ fun LoginScreen(
     code: String,
     name: String,
     targetUrl: String,
+    relogin: Boolean,
     cookieStore: CookieStore,
     onFinish: () -> Unit,
     onBack: () -> Unit
@@ -118,7 +128,7 @@ fun LoginScreen(
     var progress by remember { mutableStateOf(0) }
     // 仅表示"本机此前是否保存过该站登录态"，不代表当前页面已登录。
     // 不再用"页面里有任意 Cookie"来声称已登录——匿名会话同样有 Cookie，会误报。
-    var hadSaved by remember { mutableStateOf(cookieStore.get(code).isNotBlank()) }
+    var hadSaved by remember { mutableStateOf(!relogin && cookieStore.get(code).isNotBlank()) }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // 顶部栏
@@ -162,10 +172,13 @@ fun LoginScreen(
                         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
                         "Chrome/120.0 Mobile Safari/537.36 ForumSignIn/1.0"
 
-                    // 注入已保存的 Cookie（若有，免重复登录）
-                    val saved = cookieStore.get(code)
-                    if (saved.isNotBlank()) {
-                        try { CookieManager.getInstance().setCookie(targetUrl, saved) } catch (_: Exception) {}
+                    // 注入已保存的 Cookie（若有，免重复登录）。
+                    // 重新登录（relogin=true）时跳过注入，确保显示干净的登录表单。
+                    if (!relogin) {
+                        val saved = cookieStore.get(code)
+                        if (saved.isNotBlank()) {
+                            try { CookieManager.getInstance().setCookie(targetUrl, saved) } catch (_: Exception) {}
+                        }
                     }
 
                     webViewClient = object : WebViewClient() {

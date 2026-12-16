@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 页面导航 */
@@ -24,6 +25,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = settingsStore.settings
     val siteModes = settingsStore.siteModes()
+    val siteMoods = settingsStore.siteMoods()
+    val siteSays = settingsStore.siteSays()
 
     // 已登录（有 Cookie）的站点代号集合
     private val _loggedInCodes = MutableStateFlow<Set<String>>(emptySet())
@@ -38,8 +41,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
+    // 逐站心情 / 留言（从设置读取，UI 可改）
+    private val _moods = MutableStateFlow<Map<String, String>>(emptyMap())
+    val moods: StateFlow<Map<String, String>> = _moods.asStateFlow()
+    private val _says = MutableStateFlow<Map<String, String>>(emptyMap())
+    val says: StateFlow<Map<String, String>> = _says.asStateFlow()
+
     init {
-        // 载入用户保存的每站模式
         viewModelScope.launch {
             siteModes.collect { map ->
                 map.forEach { (code, modeName) ->
@@ -47,6 +55,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 refresh()
             }
+        }
+        viewModelScope.launch {
+            siteMoods.collect { _moods.value = it }
+        }
+        viewModelScope.launch {
+            siteSays.collect { _says.value = it }
         }
         refreshCookies()
     }
@@ -94,21 +108,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settingsStore.setSiteMode(site.code, mode) }
     }
 
+    fun setSiteMood(code: String, mood: String) {
+        viewModelScope.launch { settingsStore.setSiteMood(code, mood) }
+    }
+
+    fun setSiteSay(code: String, say: String) {
+        viewModelScope.launch { settingsStore.setSiteSay(code, say) }
+    }
+
     fun setAuto(v: Boolean) = viewModelScope.launch { settingsStore.setAutoSignIn(v) }
     fun setText(v: String) = viewModelScope.launch { settingsStore.setSignText(v) }
     fun setDigits(v: Int) = viewModelScope.launch { settingsStore.setDigits(v) }
     fun setFill(v: Boolean) = viewModelScope.launch { settingsStore.setFillEnabled(v) }
     fun setUnlock(v: Boolean) = viewModelScope.launch { settingsStore.setUnlock(v) }
 
+    /** 组装某站的最终结果文本：站点留言优先，空则用全局 D2 模板+随机后缀 */
+    private fun finalSignText(code: String, globalTemplate: String, digits: Int, fill: Boolean): String {
+        val perSite = _says.value[code].orEmpty()
+        val template = if (perSite.isNotBlank()) perSite else globalTemplate
+        return if (fill) buildSignText(template, digits) else template
+    }
+
     /** 执行单个站点签到 */
     fun signIn(site: SiteConfig) = viewModelScope.launch {
         _busy.value = true
-        val result = engine.signIn(site)
+        val cookie = cookieStore.get(site.code)
+        // 校准：本地没有 Cookie 却要签到，直接提示登录，不进引擎误判
+        if (cookie.isBlank()) {
+            site.state = SignState.NEED_LOGIN
+            site.lastResult = "未登录：请先在本站完成登录并保存 Cookie"
+            refresh()
+            _busy.value = false
+            _toast.value = "${site.name}：${site.lastResult}"
+            return@launch
+        }
+        val st = settingsStore.settings.first()
+        val mood = _moods.value[site.code].orEmpty().ifBlank { "kx" }
+        val say = finalSignText(site.code, st.signTextTemplate, st.randomDigits, st.fillTextEnabled)
+        val result = engine.signIn(site, cookie, mood, say)
         site.state = result.state
         site.lastResult = result.message
-        if (result.state == SignState.SIGNED) {
-            site.continuousDays += 1
-        }
+        if (result.state == SignState.SIGNED) site.continuousDays += 1
         refresh()
         _busy.value = false
         _toast.value = "${site.name}：${result.message}"
@@ -118,8 +158,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun signInAllAuto() = viewModelScope.launch {
         _busy.value = true
         var count = 0
+        val st = settingsStore.settings.first()
         SiteRepository.sites.filter { !SiteRepository.requiresManual(it) }.forEach { site ->
-            val result = engine.signIn(site)
+            val cookie = cookieStore.get(site.code)
+            if (cookie.isBlank()) {
+                site.state = SignState.NEED_LOGIN
+                site.lastResult = "未登录，跳过"
+                return@forEach
+            }
+            val mood = _moods.value[site.code].orEmpty().ifBlank { "kx" }
+            val say = finalSignText(site.code, st.signTextTemplate, st.randomDigits, st.fillTextEnabled)
+            val result = engine.signIn(site, cookie, mood, say)
             site.state = result.state
             site.lastResult = result.message
             if (result.state == SignState.SIGNED) count++
