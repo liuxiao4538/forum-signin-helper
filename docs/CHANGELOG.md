@@ -6,6 +6,26 @@
 
 ---
 
+## v1.1 — 2026-12-16
+
+**新增**
+- 项目进入 M1 构建阶段：新建 Android 工程 `forum-signin-helper/`（源码随本变更同步仓库）
+- 技术栈：Kotlin + Jetpack Compose + Material 3 + OkHttp + Coil + DataStore + security-crypto + WebView
+- 内置首批 3 站（S1 天使动漫 / S2 ZMX / S5 老王）与两类签到模板（dsu_paulsign / lk_sign）
+- 实现 D1 心情开关、D2 填字模板+随机数字、D3 设置存储与凭据加密结构
+- 签到引擎骨架（按模板分派 + 成功/已签关键字判定 + 未登录返回 NEED_LOGIN）
+- 云析风格 UI：首页概览/自动签到按钮、站点页、记录页、设置页、关于页（开发基石/免责声明）
+- 产出调试签名 APK：`app-debug.apk`（ForumSignIn 1.0，包名 com.forumsignin.helper）
+
+**删除**
+- 无
+
+**修改**
+- 无（新增工程）
+- 说明：本轮为可运行骨架；WebView 手动签到、Cookie 导入导出、整体备份还原、自动调度后台服务为后续待接项（见工程 README）
+
+---
+
 ## v1.0 — 2026-12-16
 
 **新增**

@@ -1,0 +1,65 @@
+package com.forumsignin.helper
+
+/**
+ * 站点能力/签到模式。
+ * D1 决策：AUTO/MANUAL 不再是站点写死标签，而是用户可切换偏好。
+ */
+enum class SignMode(val label: String) {
+    AUTO("一键签"),       // 打开 App 自动签（免交互站点）
+    MANUAL("自己选");     // WebView 打开，用户手动完成
+
+    companion object {
+        fun from(value: String): SignMode =
+            entries.find { it.name == value } ?: MANUAL
+    }
+}
+
+/** 签到插件模板类型——按插件分模板，而非按系统分组 */
+enum class SignTemplate(val id: String, val label: String) {
+    DSU_PAULSIGN("dsu_paulsign", "Discuz 每日签到"),
+    LK_SIGN("lk_sign", "老王签到(滑块)"),
+    CUSTOM("custom", "自定义/待适配");
+
+    companion object {
+        fun from(id: String): SignTemplate =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: CUSTOM
+    }
+}
+
+/** 站点签到状态 */
+enum class SignState(val label: String) {
+    IDLE("未签到"),
+    SIGNED("已签到"),
+    ALREADY("今日已签"),
+    NEED_LOGIN("需登录"),
+    MANUAL_REQUIRED("需手动"),
+    FAILED("失败");
+
+    companion object {
+        fun from(value: String): SignState =
+            entries.find { it.name == value } ?: IDLE
+    }
+}
+
+/**
+ * 站点配置。对应交接手册的数据模型 Site + SigninRule。
+ * 首批仅 S1/S2/S5 三站（已实测解析）。
+ */
+data class SiteConfig(
+    val code: String,              // 代号 S1/S2/S5
+    val name: String,              // 站点名称
+    val url: String,               // 论坛首页
+    val signinUrl: String,         // 签到页 URL
+    val template: SignTemplate,    // 插件模板
+    val system: String,            // 论坛系统
+    val colorHex: String,          // 卡片图标主色
+    val defaultMode: SignMode,     // 默认签到模式
+    val hasSlider: Boolean,        // 是否有滑块验证（固定手动）
+    val successKeywords: List<String>,  // 成功判定关键字
+    val alreadyKeywords: List<String>,  // 已签判定关键字
+    var mode: SignMode = defaultMode,    // 用户覆盖后的当前模式
+    var state: SignState = SignState.IDLE,
+    var lastResult: String = "",
+    var continuousDays: Int = 0,
+    var points: Int = 0
+)

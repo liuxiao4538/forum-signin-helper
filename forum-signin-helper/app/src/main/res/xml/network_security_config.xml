@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 部分老论坛仍是 HTTP，允许明文流量（基石：只解析签到代码） -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
