@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -114,17 +116,14 @@ fun LoginScreen(
     var currentUrl by remember { mutableStateOf(targetUrl) }
     var loading by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(0) }
-    var capturedCookie by remember { mutableStateOf(cookieStore.get(code)) }
-
-    // 页面加载完成时抓取 Cookie（内存态，落库需用户点完成）
-    fun captureCookie(url: String) {
-        val raw = CookieManager.getInstance().getCookie(url) ?: ""
-        if (raw.isNotBlank()) capturedCookie = raw
-    }
+    // 仅表示"本机此前是否保存过该站登录态"，不代表当前页面已登录。
+    // 不再用"页面里有任意 Cookie"来声称已登录——匿名会话同样有 Cookie，会误报。
+    var hadSaved by remember { mutableStateOf(cookieStore.get(code).isNotBlank()) }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // 顶部栏
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp,
+            modifier = Modifier.statusBarsPadding()) {
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -176,7 +175,7 @@ fun LoginScreen(
                         }
                         override fun onPageFinished(view: WebView?, url: String?) {
                             loading = false
-                            url?.let { currentUrl = it; captureCookie(it) }
+                            url?.let { currentUrl = it }
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
@@ -190,31 +189,32 @@ fun LoginScreen(
             modifier = Modifier.fillMaxSize().weight(1f)
         )
 
-        // 底部：抓取状态 + 保存按钮
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        // 底部：保存动作完全由用户主动触发；App 不冒充"自动检测登录态"
+        Surface(color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.navigationBarsPadding()) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(
-                    if (capturedCookie.isNotBlank()) "✓ 已获取登录态 Cookie（点下方按钮加密保存）"
-                    else "登录成功后将自动识别 Cookie，再点下方按钮保存",
+                    if (hadSaved) "本机已保存过该站 Cookie；在上方重新登录后可点按钮更新"
+                    else "请在上方完成登录（账密/验证码/滑块），确认登录成功后再点下方按钮保存",
                     fontSize = 12.sp,
-                    color = if (capturedCookie.isNotBlank()) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        captureCookie(currentUrl)
-                        if (capturedCookie.isNotBlank()) {
-                            cookieStore.save(code, capturedCookie)
-                            Toast.makeText(context, "登录态已加密保存", Toast.LENGTH_SHORT).show()
+                        val raw = CookieManager.getInstance().getCookie(currentUrl) ?: ""
+                        if (raw.isNotBlank()) {
+                            cookieStore.save(code, raw)
+                            hadSaved = true
+                            Toast.makeText(context, "Cookie 已加密保存", Toast.LENGTH_SHORT).show()
                             onFinish()
                         } else {
-                            Toast.makeText(context, "未检测到 Cookie，请先完成登录", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "未获取到 Cookie，请先完成登录", Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = MaterialTheme.shapes.medium
-                ) { Text("完成并保存登录态") }
+                ) { Text("我已完成登录，保存 Cookie") }
             }
         }
     }

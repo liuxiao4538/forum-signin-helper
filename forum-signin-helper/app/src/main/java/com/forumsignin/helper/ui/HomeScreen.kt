@@ -140,7 +140,7 @@ fun HomeScreen(vm: MainViewModel, onGoSites: () -> Unit, onAbout: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) {
-            Text("关于 / 开发基石 / 免责声明")
+            Text("关于 / 免责声明")
         }
     }
 }
