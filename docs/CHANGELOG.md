@@ -6,6 +6,23 @@
 
 ---
 
+## v1.10 — 2026-12-17
+
+> 离线 HTML 实测落地（对应 APK `论坛签到助手-v1.9-debug.apk`）
+
+**新增**
+- 实测文档新增「第九章 离线 HTML 实测」：记录 S7/S6 两份本机导出页的解析结果，含假设确认与推翻。
+
+**修改**
+- S7 ZodGame：`template` CUSTOM→`DSU_PAULSIGN`、`system`→`Discuz X3.4`、`signinUrl`→触屏版真实入口 `plugin.php?id=dsu_paulsign:sign&mobile=yes`；补已签关键词「今天已签到/您今天已经签到过了/签到时间还未开始」。仍 `ruleReady=false`（提交表单未抓到，暂手动）。
+- S6 99Gal：`system`→「绯月自研(非Discuz)」，note 纠正旧认知——`kf_growup.php` 是成长/自定义 ID 颜色页，"选颜色"非签到；有按注册月发放 KFB 的登录奖励但领取入口未出现。
+- 积分解析 `extractPoints`：新增单位「酱油 / KFB / 瓶」，修复 S7 签到成功也记 0 分的问题。
+
+**删除**
+- 无（S7/S6 旧的错误 system 标注被替换）。
+
+---
+
 ## v1.9 — 2026-12-17
 
 > 新增「导出当前页 HTML」测试功能（对应 APK `论坛签到助手-v1.8-debug.apk`）
