@@ -100,19 +100,23 @@ class SignInEngine(
         message: String
     ): Result {
         val form = FormBody.Builder()
-            .add("formhash", formhash)
-            .add("qdxq", mood)              // 心情（如 kx 开心）
-            .add("todaysay", message)       // 今日想说的话
-            .add("qdmode", "1")             // 签到模式（通用约定，需核实）
-            .add("fastreply", "1")          // 快速回复（通用约定，需核实）
-            .build()
+        for (field in site.submitFields) {
+            when (field) {
+                "formhash" -> form.add("formhash", formhash)
+                "qdxq" -> form.add("qdxq", mood)          // 心情（如 kx 开心）
+                "todaysay" -> form.add("todaysay", message) // 今日想说的话
+                "qdmode" -> form.add("qdmode", "1")
+                "fastreply" -> form.add("fastreply", "1")
+            }
+        }
+        val body = form.build()
 
         val req = Request.Builder()
-            .url(site.signinUrl + "&operation=qiandao&infloat=1&inajax=1")
+            .url(site.signinUrl + site.submitSuffix)
             .header("User-Agent", UA)
             .header("Cookie", cookie)
             .header("Referer", site.signinUrl)
-            .post(form)
+            .post(body)
             .build()
 
         return try {
