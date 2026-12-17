@@ -6,6 +6,26 @@
 
 ---
 
+## v2.0 — 2026-12-17
+
+> 未签页实测落地，S7/S10 升为可自动签（对应 APK `论坛签到助手-v2.0-debug.apk`）
+
+**新增**
+- 实测文档新增「第十章 未签页实测落地」：S7、S10 未签状态页的提交参数与差异记录。
+
+**新增（功能）**
+- S10 星空论坛（Seikuu）落地：`template=DSU_PAULSIGN`、`ruleReady=true`、`AUTO`，补 signinUrl / 关键词 / 备注。
+- `SiteConfig` 新增 `submitFields` / `submitSuffix` 两个可选字段，支持同一 dsu_paulsign 引擎按站点提交不同字段集与 URL 后缀。
+
+**修改**
+- S7 ZodGame：`ruleReady=true`、`AUTO`，按手机触屏版实测配置 `submitFields=[formhash,qdxq]`、`submitSuffix` 带 `infloat=0&inajax=0&mobile=yes`，补心情码与「今天未签到/今天已签到」文案。
+- `SignInEngine.dsuPaulSign`：改为按 `site.submitFields` 构造表单、`site.submitSuffix` 拼 URL，不再硬编码 PC 版一套参数（修复 S7 用 PC 参数提交会出错的问题）。
+
+**删除**
+- 无
+
+---
+
 ## v1.10 — 2026-12-17
 
 > 离线 HTML 实测落地（对应 APK `论坛签到助手-v1.9-debug.apk`）
