@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,8 +29,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -63,7 +68,9 @@ fun SitesScreen(vm: MainViewModel) {
     val context = LocalContext.current
 
     var cookieDialogSite by remember { mutableStateOf<SiteConfig?>(null) }
-    var signTargetCode by remember { mutableStateOf<String?>(null) }
+    var renameSite by remember { mutableStateOf<SiteConfig?>(null) }
+    var webTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) } // code,name,url
+    var viewMode by remember { mutableStateOf(false) }
     val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
 
     fun expanded(site: SiteConfig): Boolean {
@@ -72,26 +79,22 @@ fun SitesScreen(vm: MainViewModel) {
     }
     fun toggle(site: SiteConfig) { expandedMap[site.code] = !expanded(site) }
 
-    val loginLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            vm.refreshCookies()
-            Toast.makeText(context, "登录态已更新", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val signLauncher = rememberLauncherForActivityResult(
+    // 登录 / 手动签到 / 查看签到 共用一个返回回调
+    val webLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val signDone = result.data?.getBooleanExtra(LoginActivity.EXTRA_SIGN_DONE, false) ?: false
-            val code = signTargetCode
-            if (signDone && code != null) vm.markSigned(code) else vm.refreshCookies()
+            val code = webTarget?.first
+            when {
+                viewMode -> vm.refreshCookies()               // 查看模式：只读，不改签到状态
+                signDone && code != null -> vm.markSigned(code)
+                else -> vm.refreshCookies()
+            }
         }
     }
 
-    fun openLogin(site: SiteConfig, relogin: Boolean) {
+    fun openWeb(site: SiteConfig, url: String, mode: String, relogin: Boolean = false) {
         if (relogin) {
             vm.clearCookie(site.code)
             runCatching {
@@ -104,16 +107,10 @@ fun SitesScreen(vm: MainViewModel) {
                 cm.flush()
             }
         }
-        loginLauncher.launch(LoginActivity.createIntent(context, site.code, site.name, site.url, relogin))
-    }
-
-    fun openManualSign(site: SiteConfig) {
-        signTargetCode = site.code
-        signLauncher.launch(
-            LoginActivity.createIntent(
-                context, site.code, site.name, site.signinUrl,
-                relogin = false, mode = LoginActivity.MODE_SIGN
-            )
+        viewMode = mode == LoginActivity.MODE_VIEW
+        webTarget = Triple(site.code, site.displayName, url)
+        webLauncher.launch(
+            LoginActivity.createIntent(context, site.code, site.displayName, url, relogin, mode)
         )
     }
 
@@ -128,130 +125,186 @@ fun SitesScreen(vm: MainViewModel) {
             } else null
         )
     }
+    renameSite?.let { site ->
+        RenameDialog(
+            current = site.displayName,
+            onDismiss = { renameSite = null },
+            onSave = { value -> vm.renameSite(site.code, value); renameSite = null },
+            onReset = { vm.renameSite(site.code, ""); renameSite = null }
+        )
+    }
 
     val readyCount = sites.count { it.ruleReady }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp)
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
-        Text("站点管理", fontSize = 34.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground)
-        Text("共 ${sites.size} 站 · $readyCount 站已适配 · 隐藏站点请到「设置」调整",
-            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(20.dp))
+        item(key = "header") {
+            Text("站点管理", fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground)
+            Text("共 ${sites.size} 站 · $readyCount 站已适配 · 点站点名可改名",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(20.dp))
+        }
+        items(
+            items = sites,
+            // 复合 key：把影响 UI 的字段都带上，保证状态更新能重组对应卡片
+            key = { s -> "${s.code}|${s.state.name}|${s.lastResult}|${s.todayGain}|${s.points}|${s.continuousDays}|${s.displayName}|${s.code in loggedInCodes}" }
+        ) { site -> SiteCard(
+            site = site,
+            loggedIn = site.code in loggedInCodes,
+            isOpen = expanded(site),
+            busy = busy,
+            mood = moods[site.code].orEmpty().ifBlank { "kx" },
+            say = says[site.code].orEmpty(),
+            onToggle = { toggle(site) },
+            onRename = { renameSite = site },
+            onMood = { vm.setSiteMood(site.code, it) },
+            onSay = { vm.setSiteSay(site.code, it) },
+            onAutoSign = { vm.signIn(site) },
+            onManualSign = { openWeb(site, site.signinUrl, LoginActivity.MODE_SIGN) },
+            onView = { openWeb(site, site.signinUrl, LoginActivity.MODE_VIEW) },
+            onLogin = { openWeb(site, site.url, LoginActivity.MODE_LOGIN, relogin = site.code in loggedInCodes) },
+            onCookie = { cookieDialogSite = site }
+        ) }
+    }
+}
 
-        sites.forEach { site ->
-            val loggedIn = site.code in loggedInCodes
-            val isOpen = expanded(site)
-            Card(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    // 卡片头：左侧站点信息，右侧仅保留展开/收起箭头
-                    Row(
-                        Modifier.fillMaxWidth().clickable { toggle(site) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SiteAvatar(site)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${site.code} · ${site.name}", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface)
-                            Text(site.system + " · " + site.template.label, fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(if (isOpen) "▲" else "▼", fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    // 状态图标行：签到状态 + 登录态 + 滑块（已签到徽章移到此处）
-                    Spacer(Modifier.height(10.dp))
+@Composable
+private fun SiteCard(
+    site: SiteConfig,
+    loggedIn: Boolean,
+    isOpen: Boolean,
+    busy: Boolean,
+    mood: String,
+    say: String,
+    onToggle: () -> Unit,
+    onRename: () -> Unit,
+    onMood: (String) -> Unit,
+    onSay: (String) -> Unit,
+    onAutoSign: () -> Unit,
+    onManualSign: () -> Unit,
+    onView: () -> Unit,
+    onLogin: () -> Unit,
+    onCookie: () -> Unit
+) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            // 卡片头：左站点名（可点改名），中间占位，右侧展开/收起（略往左留白）
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SiteAvatar(site)
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    Modifier.weight(1f).clickable { onRename() }
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val badge = when {
-                            site.state == SignState.NEED_LOGIN && !loggedIn -> "未登录"
-                            !site.ruleReady && site.state == SignState.IDLE -> "待适配"
-                            else -> site.state.label
-                        }
-                        Pill(badge, when (site.state) {
-                            SignState.SIGNED, SignState.ALREADY -> MaterialTheme.colorScheme.primary
-                            SignState.NEED_LOGIN, SignState.MANUAL_REQUIRED -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.secondary
-                        })
-                        Spacer(Modifier.width(8.dp))
-                        Pill(if (loggedIn) "● 已登录" else "○ 未登录",
-                            if (loggedIn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (site.hasSlider) {
-                            Spacer(Modifier.width(8.dp))
-                            Pill("滑块", MaterialTheme.colorScheme.secondary)
-                        }
+                        Text(site.displayName, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Filled.Edit, contentDescription = "改名",
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Text(site.system + " · " + site.template.label, fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                // 展开/收起：右侧留 8dp，避免贴最右
+                Row(
+                    Modifier.clickable { onToggle() }.padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (isOpen) "▲" else "▼", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
 
-                    if (isOpen) {
-                        if (!site.ruleReady) {
-                            Spacer(Modifier.height(10.dp))
-                            Text("⚠ 签到规则待适配" + if (site.note.isNotBlank()) "：${site.note}" else "",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                            Text("可先登录保存 Cookie，再点「手动签到」在内置网页里自行完成。",
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val badge = when {
+                    site.state == SignState.NEED_LOGIN && !loggedIn -> "未登录"
+                    !site.ruleReady && site.state == SignState.IDLE -> "待适配"
+                    else -> site.state.label
+                }
+                Pill(badge, when (site.state) {
+                    SignState.SIGNED, SignState.ALREADY -> MaterialTheme.colorScheme.primary
+                    SignState.NEED_LOGIN, SignState.MANUAL_REQUIRED -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.secondary
+                })
+                Spacer(Modifier.width(8.dp))
+                Pill(if (loggedIn) "● 已登录" else "○ 未登录",
+                    if (loggedIn) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (site.hasSlider) {
+                    Spacer(Modifier.width(8.dp))
+                    Pill("滑块", MaterialTheme.colorScheme.secondary)
+                }
+            }
 
-                        // 自动签到内容（心情 + 留言）：已适配且非滑块站点
-                        if (site.ruleReady && !site.hasSlider) {
-                            Spacer(Modifier.height(12.dp))
-                            Text("自动签到内容", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(6.dp))
-                            MoodSelector(
-                                selected = moods[site.code].orEmpty().ifBlank { "kx" },
-                                onSelect = { vm.setSiteMood(site.code, it) }
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            TextField(
-                                value = says[site.code].orEmpty(),
-                                onValueChange = { vm.setSiteSay(site.code, it) },
-                                label = { Text("今天想说的话（留空用全局模板）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+            if (isOpen) {
+                if (!site.ruleReady) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("⚠ 签到规则待适配" + if (site.note.isNotBlank()) "：${site.note}" else "",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    Text("可先登录保存 Cookie，再点「手动签到」在内置网页里自行完成。",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (site.ruleReady && !site.hasSlider) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("自动签到内容", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    MoodSelector(selected = mood, onSelect = onMood)
+                    Spacer(Modifier.height(8.dp))
+                    TextField(
+                        value = say, onValueChange = onSay,
+                        label = { Text("今天想说的话（留空用全局模板）") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (site.hasSlider) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("⚠ 本站含滑块验证，需在内置网页手动完成。",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                }
+                if (site.lastResult.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("上次：" + site.lastResult, fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(12.dp))
 
-                        if (site.hasSlider) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("⚠ 本站含滑块验证，需在内置网页手动完成。",
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                        }
-                        if (site.lastResult.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("上次：" + site.lastResult, fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.height(12.dp))
-
-                        val canAuto = site.ruleReady && !SiteRepository.requiresManual(site)
-                        Row {
-                            Button(
-                                onClick = { if (canAuto) vm.signIn(site) else openManualSign(site) },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f).height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                            ) { Text(if (busy) "…" else if (canAuto) "立即签到" else "手动签到") }
-                            Spacer(Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = { openLogin(site, relogin = loggedIn) },
-                                modifier = Modifier.weight(1f).height(44.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) { Text(if (loggedIn) "重新登录" else "登录") }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { cookieDialogSite = site },
-                            modifier = Modifier.fillMaxWidth().height(44.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) { Text("使用 Cookie 登录") }
-                    }
+                val canAuto = site.ruleReady && !SiteRepository.requiresManual(site)
+                Row {
+                    Button(
+                        onClick = { if (canAuto) onAutoSign() else onManualSign() },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) { Text(if (busy) "…" else if (canAuto) "立即签到" else "手动签到") }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onLogin,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(if (loggedIn) "重新登录" else "登录") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    OutlinedButton(
+                        onClick = onCookie,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("使用 Cookie 登录") }
+                    Spacer(Modifier.width(8.dp))
+                    // 查看签到：打开内置网页看真实状态，只读、不标记
+                    OutlinedButton(
+                        onClick = onView,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("查看签到") }
                 }
             }
         }
@@ -281,6 +334,34 @@ private fun MoodSelector(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
+private fun RenameDialog(
+    current: String, onDismiss: () -> Unit, onSave: (String) -> Unit, onReset: () -> Unit
+) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自定义站点名称") },
+        text = {
+            Column {
+                Text("只改 App 里显示的名字，站点网址不变。",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = text, onValueChange = { text = it },
+                    label = { Text("显示名称") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onSave(text) }) { Text("保存") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReset) { Text("恢复默认") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        }
+    )
+}
+
+@Composable
 private fun CookieInputDialog(
     site: SiteConfig, hasSaved: Boolean,
     onDismiss: () -> Unit, onSave: (String) -> Unit, onClear: (() -> Unit)?
@@ -288,7 +369,7 @@ private fun CookieInputDialog(
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cookie 登录 · ${site.name}") },
+        title = { Text("Cookie 登录 · ${site.displayName}") },
         text = {
             Column {
                 Text("粘贴该站点登录后浏览器中的 Cookie 字符串，加密保存于本机。",
