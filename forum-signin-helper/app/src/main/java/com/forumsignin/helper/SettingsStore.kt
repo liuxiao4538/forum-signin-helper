@@ -40,6 +40,8 @@ class SettingsStore(private val context: Context) {
         val FILL = booleanPreferencesKey("fill_text_enabled")
         val UNLOCK = booleanPreferencesKey("require_unlock_export")
         val HIDDEN = stringSetPreferencesKey("hidden_sites")
+        // 每站自定义显示名
+        fun name(code: String) = stringPreferencesKey("cname_$code")
         // 每站签到存档：arc_S1 = "状态|日期|连续|累计积分|今日积分"
         fun arc(code: String) = stringPreferencesKey("arc_$code")
         // 每站心情/留言（保留，D1 模式键已弃用不再读写）
@@ -72,6 +74,12 @@ class SettingsStore(private val context: Context) {
         val cur = p[Keys.HIDDEN] ?: emptySet()
         p[Keys.HIDDEN] = if (hidden) cur + code else cur - code
     }
+
+    /** 每站自定义显示名（空串=用默认名） */
+    val siteNames: Flow<Map<String, String>> = context.dataStore.data.map { p ->
+        SiteRepository.sites.associate { site -> site.code to (p[Keys.name(site.code)] ?: "") }
+    }
+    suspend fun setSiteName(code: String, value: String) = edit { it[Keys.name(code)] = value }
 
     /** 签到存档（原始字符串），ViewModel 负责解析与跨天重置 */
     val signArchives: Flow<Map<String, String>> = context.dataStore.data.map { p ->
