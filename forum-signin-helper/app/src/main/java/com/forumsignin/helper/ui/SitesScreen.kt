@@ -6,6 +6,9 @@ import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +67,7 @@ fun SitesScreen(vm: MainViewModel) {
     val hidden by vm.hiddenCodes.collectAsStateWithLifecycle(emptySet())
     val sites = allSites.filterNot { it.code in hidden }
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val checking by vm.checking.collectAsStateWithLifecycle()
     val loggedInCodes by vm.loggedInCodes.collectAsStateWithLifecycle()
     val moods by vm.moodsState.collectAsStateWithLifecycle()
     val says by vm.saysState.collectAsStateWithLifecycle()
@@ -165,7 +170,11 @@ fun SitesScreen(vm: MainViewModel) {
             onManualSign = { openWeb(site, site.signinUrl, LoginActivity.MODE_SIGN) },
             onView = { openWeb(site, site.signinUrl, LoginActivity.MODE_VIEW) },
             onLogin = { openWeb(site, site.url, LoginActivity.MODE_LOGIN, relogin = site.code in loggedInCodes) },
-            onCookie = { cookieDialogSite = site }
+            onCookie = { cookieDialogSite = site },
+            onToggleSigned = { vm.toggleSigned(site.code) },
+            onCheck = { vm.checkSiteStatus(site.code) },
+            checking = checking,
+            signedManually = site.state == SignState.SIGNED || site.state == SignState.ALREADY
         ) }
     }
 }
@@ -186,10 +195,21 @@ private fun SiteCard(
     onManualSign: () -> Unit,
     onView: () -> Unit,
     onLogin: () -> Unit,
-    onCookie: () -> Unit
+    onCookie: () -> Unit,
+    onToggleSigned: () -> Unit,
+    onCheck: () -> Unit,
+    checking: Boolean,
+    signedManually: Boolean
 ) {
+    // 展开/收起高度过渡：内容高度变化时平滑动画，不再生硬跳变
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (isOpen) 180f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "card_arrow"
+    )
     Card(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .animateContentSize(animationSpec = tween(durationMillis = 250)),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -217,8 +237,9 @@ private fun SiteCard(
                     Modifier.clickable { onToggle() }.padding(start = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (isOpen) "▲" else "▼", fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("▼", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(arrowRotation))
                 }
             }
 
@@ -281,35 +302,67 @@ private fun SiteCard(
                 Spacer(Modifier.height(12.dp))
 
                 val canAuto = site.ruleReady && !SiteRepository.requiresManual(site)
+                val btnH = 42.dp
+                // 行1：自动签到（走引擎，不跳网页）/ 手动签到（跳网页自己点）
                 Row {
                     Button(
-                        onClick = { if (canAuto) onAutoSign() else onManualSign() },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = onAutoSign, enabled = !busy,
+                        modifier = Modifier.weight(1f).height(btnH),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) { Text(if (busy) "…" else if (canAuto) "立即签到" else "手动签到") }
+                    ) { Text(if (busy) "…" else "自动签到", fontSize = 13.sp) }
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(
-                        onClick = onLogin,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = onManualSign, enabled = !busy,
+                        modifier = Modifier.weight(1f).height(btnH),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text(if (loggedIn) "重新登录" else "登录") }
+                    ) { Text("手动签到", fontSize = 13.sp) }
                 }
                 Spacer(Modifier.height(8.dp))
+                // 行2：标记已签（可切回）/ 抓取检测（只读判断+取积分）
                 Row {
                     OutlinedButton(
-                        onClick = onCookie,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = onToggleSigned,
+                        modifier = Modifier.weight(1f).height(btnH),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text("使用 Cookie 登录") }
+                    ) {
+                        Text(
+                            if (signedManually) "✓ 已签到（点回未签）" else "○ 标记已签",
+                            fontSize = 12.sp,
+                            color = if (signedManually) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
-                    // 查看签到：打开内置网页看真实状态，只读、不标记
                     OutlinedButton(
-                        onClick = onView,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        onClick = onCheck, enabled = !checking && !busy,
+                        modifier = Modifier.weight(1f).height(btnH),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text("查看签到") }
+                    ) { Text(if (checking) "抓取中…" else "抓取检测", fontSize = 13.sp) }
+                }
+                Spacer(Modifier.height(8.dp))
+                // 行3：查看签到（只读网页）/ 重新登录（=清除 Cookie 重登）
+                Row {
+                    OutlinedButton(
+                        onClick = onView, modifier = Modifier.weight(1f).height(btnH),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("查看签到", fontSize = 13.sp) }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onLogin, modifier = Modifier.weight(1f).height(btnH),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(if (loggedIn) "清除 Cookie 重登" else "登录", fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(8.dp))
+                // 行4：使用 Cookie（导入/管理）
+                OutlinedButton(
+                    onClick = onCookie, modifier = Modifier.fillMaxWidth().height(btnH),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("使用 Cookie", fontSize = 13.sp) }
+                if (!canAuto) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("本站规则未适配：点「自动签到」会提示无法自动，可用手动签到或抓取检测。",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
