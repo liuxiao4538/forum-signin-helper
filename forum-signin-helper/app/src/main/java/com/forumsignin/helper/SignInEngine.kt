@@ -31,6 +31,14 @@ class SignInEngine(
         val points: Int = 0   // 本次领取积分（解析自响应，解析不到为 0）
     )
 
+    /** 只读抓取检测结果：不提交任何签到动作。数值为 null 表示未抓到，UI 显示「—」。 */
+    data class CheckResult(
+        val signed: Boolean,
+        val points: Int? = null,
+        val money: Int? = null,
+        val detail: String = ""
+    )
+
     /**
      * 对单个站点执行签到。
      * @param cookie 该站已保存的登录态 Cookie（来自 CookieStore），空串表示未登录
@@ -88,6 +96,35 @@ class SignInEngine(
             }
         } catch (e: Exception) {
             Result(SignState.FAILED, "请求失败：${e.message ?: "未知错误"}")
+        }
+    }
+
+    /**
+     * 只读抓取检测：带 Cookie GET 签到页，判断是否已签、尽力解析积分/金钱。
+     * 绝不提交任何动作、不绕过验证。抓不到返回 null，由 UI 显示「—」。
+     */
+    suspend fun checkStatus(site: SiteConfig, cookie: String): CheckResult = withContext(Dispatchers.IO) {
+        if (cookie.isBlank()) return@withContext CheckResult(false, detail = "未登录（无 Cookie）")
+        try {
+            val req = Request.Builder()
+                .url(site.signinUrl)
+                .header("User-Agent", UA)
+                .header("Cookie", cookie)
+                .build()
+            val body = client.newCall(req).execute().use { it.body?.string().orEmpty() }
+            if (body.isBlank()) return@withContext CheckResult(false, detail = "页面为空或无法访问")
+
+            val signed = containsAny(body, site.alreadyKeywords)
+            val points = extractMoneyLike(body, POINT_WORDS)
+            val money = extractMoneyLike(body, MONEY_WORDS)
+            val detail = when {
+                signed -> "今天已签到"
+                containsAny(body, listOf("今日未签", "未签到", "请签到")) -> "今日未签到"
+                else -> "未能从页面判断签到状态"
+            }
+            CheckResult(signed, points, money, detail)
+        } catch (e: Exception) {
+            CheckResult(false, detail = "抓取失败：${e.message ?: "未知错误"}")
         }
     }
 
@@ -158,6 +195,25 @@ class SignInEngine(
     private fun containsAny(body: String, keywords: List<String>): Boolean =
         keywords.any { body.contains(it, ignoreCase = true) }
 
+    /**
+     * 尽力从页面文本中提取某类数值（积分 / 金钱）。只取紧跟名称的数字，解析不到返回 null。
+     * ⚠️ 各站叫法不同、有的不返回数字，这是尽力而为，不承诺准确、不编造。
+     */
+    private fun extractMoneyLike(body: String, words: List<String>): Int? {
+        val text = body.replace(",", "")
+        for (w in words) {
+            // 名称在前：积分 12 / 金币+34 / 酱油 5 瓶
+            Regex("""${Regex.escape(w)}\s*[:：]?\s*\+?\s*(\d+)""").find(text)?.let { m ->
+                m.groupValues[1].toIntOrNull()?.let { return it }
+            }
+            // 数字在前：12 积分 / +34 金币
+            Regex("""\+?(\d+)\s*(?:个|点|枚|瓶)?\s*${Regex.escape(w)}""").find(text)?.let { m ->
+                m.groupValues[1].toIntOrNull()?.let { return it }
+            }
+        }
+        return null
+    }
+
     /** Discuz 登录态核心 cookie 名形如 {prefix}_auth；缺失则多半被当游客。 */
     private fun hasDiscuzAuth(cookie: String): Boolean =
         cookie.split(";").any { it.trim().let { kv ->
@@ -197,6 +253,10 @@ class SignInEngine(
     }
 
     companion object {
+        // 积分类名称（尽力解析，各站不同）
+        val POINT_WORDS = listOf("积分", "点数", "经验", "贡献", "威望", "活跃度")
+        // 金钱/金币类名称（尽力解析，各站不同）
+        val MONEY_WORDS = listOf("金币", "金钱", "KFB", "SP币", "天使币", "酱油", "论坛币", "铜币", "元宝", "E币")
         const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 ForumSignIn/1.0"
     }
