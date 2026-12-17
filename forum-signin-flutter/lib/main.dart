@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'cookie_service.dart';
 import 'models.dart';
+import 'silent_sign.dart';
 import 'storage.dart' as store;
 import 'webview_page.dart';
 
@@ -54,6 +55,7 @@ class _AppShellState extends State<AppShell> {
   int _tab = 0;
   List<Site> _sites = <Site>[];
   final Set<String> _expanded = <String>{};
+  bool _silentBusy = false; // 静默签到进行中
   // 三栏滑动切换控制器（带过渡动画，避免瞬切生硬）
   final PageController _pageCtrl = PageController(initialPage: 0);
 
@@ -91,6 +93,112 @@ class _AppShellState extends State<AppShell> {
           message: site.message,
         ),
       ),
+    );
+  }
+
+  /// 静默签到：后台无界面 WebView 执行脚本，全程不弹网页
+  Future<void> _silentSign(Site site) async {
+    if (_silentBusy) return;
+    setState(() => _silentBusy = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('正在后台签到 ${site.name}…（不弹网页）')),
+    );
+    try {
+      final result = await SilentSignService.run(site);
+      if (!mounted) return;
+      if (!result.ran) {
+        _showSilentResult(site.name, '未执行：${result.reason}', <String>[]);
+        return;
+      }
+      final lines = result.steps
+          .map((s) => '${s.ok ? '✓' : '✗'} ${s.label}：${s.msg}')
+          .toList();
+      final head = result.allOk
+          ? '脚本步骤全部执行成功'
+          : '执行 ${result.okCount}/${result.steps.length} 步成功（需人工的环节请自行处理）';
+      _showSilentResult(site.name, head, lines);
+    } catch (e) {
+      if (!mounted) return;
+      _showSilentResult(site.name, '出错：$e', <String>[]);
+    } finally {
+      if (mounted) setState(() => _silentBusy = false);
+    }
+  }
+
+  void _showSilentResult(String name, String head, List<String> lines) {
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('$name · 静默签到结果'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(head, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              ...lines.map((l) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(l, style: const TextStyle(fontSize: 12)),
+                  )),
+              const SizedBox(height: 8),
+              const Text('脚本执行 ≠ 签到成功，请到网站确认实际结果。验证码/滑块未处理。',
+                  style: TextStyle(fontSize: 11, color: Colors.grey)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('关闭')),
+        ],
+      ),
+    );
+  }
+
+  /// Cookie 粘贴导入：解析用户字符串并注入 WebView，保存以便静默签到复用
+  Future<void> _importCookie(Site site) async {
+    final ctrl = TextEditingController(text: site.cookie);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('${site.name} · Cookie 登录'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+              '从浏览器登录后复制该站 Cookie（形如 name=value; name2=value2），粘贴到下方。'
+              '仅保存到本 App，用于该站后台签到。不破解、不伪造。',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Cookie: xxxxx=yyy; zzz=...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('保存并注入')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final raw = ctrl.text.trim();
+    await _updateSite(site, (s) => s.cookie = raw);
+    if (raw.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已清空该站 Cookie')));
+      return;
+    }
+    final count = await CookieService.importCookieString(site, raw);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已注入 $count 条 Cookie 到 ${site.name}（域名匹配部分）')),
     );
   }
 
@@ -437,11 +545,57 @@ class _AppShellState extends State<AppShell> {
                 child: Text('填字已启用：脚本中的 {mood}/{message} 会替换为上面的值',
                     style: TextStyle(fontSize: 11, color: cs.primary)),
               ),
+            // 真实抓取的表情库（来自网站，非内置硬编码）
+            if (site.emojiList.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('站点表情（真实抓取 ${site.emojiList.length} 个）',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurface)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                ...site.emojiList.map((e) {
+                  final selected = site.mood == e.label;
+                  return InkWell(
+                    onTap: () => _updateSite(site, (s) => s.mood = e.label),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 62,
+                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: selected ? cs.primaryContainer : cs.surfaceVariant,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected ? cs.primary : Colors.transparent, width: 2),
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: e.imgUrl.isNotEmpty
+                              ? Image.network(
+                                  e.imgUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) =>
+                                      Icon(Icons.emoji_emotions, color: cs.onSurfaceVariant),
+                                )
+                              : Icon(Icons.emoji_emotions, color: cs.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(e.label, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                  );
+                }),
+              ]),
+              const SizedBox(height: 4),
+              Text('在网页上「框选录制」时点表情图片 →「抓为表情」可继续添加',
+                  style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+            ],
             Row(children: [
               Expanded(child: ElevatedButton.icon(
-                icon: const Icon(Icons.bolt, size: 16),
-                label: const Text('自动签到'),
-                onPressed: site.enabled ? () => _openWeb(site, atSignIn: true, autoReplay: true) : null,
+                icon: Icon(_silentBusy ? Icons.hourglass_top : Icons.bolt, size: 16),
+                label: Text(_silentBusy ? '后台签到中…' : '自动签到(静默)'),
+                onPressed: (site.enabled && !_silentBusy) ? () => _silentSign(site) : null,
               )),
               const SizedBox(width: 10),
               Expanded(child: OutlinedButton.icon(
@@ -454,6 +608,11 @@ class _AppShellState extends State<AppShell> {
             Text('更多操作', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
             const SizedBox(height: 4),
             Wrap(spacing: 8, runSpacing: 6, children: [
+              OutlinedButton.icon(
+                icon: Icon(site.cookie.isNotEmpty ? Icons.cookie : Icons.cookie_outlined, size: 15),
+                label: Text(site.cookie.isNotEmpty ? 'Cookie 已导入' : 'Cookie 登录'),
+                onPressed: () => _importCookie(site),
+              ),
               OutlinedButton(onPressed: () => _openWeb(site), child: const Text('打开首页')),
               OutlinedButton(onPressed: () => _openWeb(site, atSignIn: true), child: const Text('查看签到页')),
               OutlinedButton(
@@ -594,7 +753,7 @@ class _AppShellState extends State<AppShell> {
         Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: ListTile(
-            title: const Text('论坛签到助手 · Flutter 版 v2.8'),
+            title: const Text('论坛签到助手 · Flutter 版 v2.9'),
             subtitle: const Text('框选录制签到脚本 · 不绕过验证码/滑块 · 不刷分'),
             onTap: _about,
           ),
@@ -688,7 +847,7 @@ class _AppShellState extends State<AppShell> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Text('论坛签到助手 · Flutter 版 v2.8', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('论坛签到助手 · Flutter 版 v2.9', style: TextStyle(fontWeight: FontWeight.bold)),
             SizedBox(height: 8),
             Text('核心：可视化框选录制签到脚本。网页 → 框选输入框/按钮 → 指派「填文本 / 点击」→ 重放。'),
             SizedBox(height: 8),
@@ -782,6 +941,8 @@ class _SiteEditDialogState extends State<SiteEditDialog> {
             hasText: base?.hasText ?? false,
             mood: base?.mood ?? '开心',
             message: base?.message ?? '',
+            emojiList: base?.emojiList ?? <SignEmoji>[],
+            cookie: base?.cookie ?? '',
           ));
         }, child: const Text('保存')),
       ],

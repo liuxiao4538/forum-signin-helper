@@ -89,21 +89,30 @@ class _WebViewPageState extends State<WebViewPage> {
       var handler = function(ev){
         var target = ev.target;
         var el = target;
-        if(!meaningful(el) && target.closest){
-          el = target.closest('input,textarea,select,button,a,[role=button],label') || target;
+        var tagL = (el.tagName||'').toLowerCase();
+        // 表情图片：点到 img 时保留 img 本身，向上找最近的 img 作为表情元素
+        if(tagL!=='img' && el.closest){
+          var img = el.closest('img') || (el.querySelector ? el.querySelector('img') : null);
+          if(img) el = img;
+        }
+        if((el.tagName||'').toLowerCase()!=='img' && !meaningful(el) && el.closest){
+          el = el.closest('input,textarea,select,button,a,[role=button],label') || el;
         }
         ev.preventDefault(); ev.stopPropagation();
         var prev = el.style.outline;
         el.style.outline = '3px solid #4f8cff';
         setTimeout(function(){ el.style.outline = prev; }, 1400);
+        var tagNow = (el.tagName||'').toLowerCase();
         var info = {
-          tag: (el.tagName||'').toLowerCase(),
+          tag: tagNow,
           type: (el.getAttribute('type')||'').toLowerCase(),
           id: el.id || '',
           name: el.getAttribute('name') || '',
           value: (el.value!=null ? String(el.value) : ''),
           placeholder: el.getAttribute('placeholder') || '',
           text: ((el.innerText||el.textContent||'')+'').trim().substring(0,80),
+          imgSrc: tagNow==='img' ? (el.src||'') : '',
+          imgAlt: tagNow==='img' ? (el.getAttribute('alt')||el.getAttribute('title')||'') : '',
           selector: window.__fsPath(el)
         };
         window.flutter_inappwebview.callHandler('fsPicked', info);
@@ -176,22 +185,56 @@ class _WebViewPageState extends State<WebViewPage> {
   }
 
   /// 指派角色并加入脚本
-  void _assign(StepAction action, String label, String value) async {
+  void _assign(StepAction action, String label, String value,
+      {StepKind kind = StepKind.action}) async {
     final p = _picked;
     if (p == null) return;
     final step = ScriptStep(
       action: action,
       selector: (p['selector'] as String?) ?? '',
       tag: (p['tag'] as String?) ?? '',
-      label: label.trim().isEmpty ? action.label : label.trim(),
+      label: label.trim().isEmpty ? kind.label : label.trim(),
       value: value,
+      kind: kind,
     );
     setState(() {
       _script.steps.add(step);
       _picked = null;
     });
     await store.Storage.saveScript(_script);
-    _log('已添加步骤：${step.label} → ${step.action.label}');
+    _log('已添加步骤：${step.label} → ${kind.label}/${step.action.label}');
+  }
+
+  /// 把框选到的表情图片存入本站真实表情库（供站点页展示），并加一个表情点击步骤
+  void _saveAsEmoji(String label) async {
+    final p = _picked;
+    if (p == null) return;
+    final src = (p['imgSrc'] as String?) ?? '';
+    final alt = (p['imgAlt'] as String?) ?? '';
+    final name = label.trim().isEmpty ? alt : label.trim();
+    final emoji = SignEmoji(
+      label: name.isNotEmpty ? name : '表情${widget.site.emojiList.length + 1}',
+      imgUrl: src,
+      selector: (p['selector'] as String?) ?? '',
+      value: (p['value'] as String?) ?? '',
+    );
+    final site = widget.site;
+    setState(() {
+      site.emojiList.add(emoji);
+      site.hasEmoji = true;
+      // 同时作为表情步骤加入脚本（点击动作）
+      _script.steps.add(ScriptStep(
+        action: StepAction.click,
+        selector: emoji.selector,
+        tag: (p['tag'] as String?) ?? 'img',
+        label: emoji.label,
+        kind: StepKind.emoji,
+      ));
+      _picked = null;
+    });
+    await store.Storage.updateSite(site);
+    await store.Storage.saveScript(_script);
+    _log('已抓取表情「${emoji.label}」并加入脚本（共 ${site.emojiList.length} 个表情）');
   }
 
   void _removeStep(int index) async {
@@ -489,6 +532,7 @@ class _WebViewPageState extends State<WebViewPage> {
     final id = (p['id'] as String?) ?? '';
     final name = (p['name'] as String?) ?? '';
     final selector = (p['selector'] as String?) ?? '';
+    final isImg = tag == 'img' && ((p['imgSrc'] as String?) ?? '').isNotEmpty;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -506,7 +550,7 @@ class _WebViewPageState extends State<WebViewPage> {
           Row(
             children: [
               SizedBox(
-                width: 130,
+                width: 120,
                 child: TextField(
                   controller: labelCtrl,
                   decoration: const InputDecoration(
@@ -524,31 +568,46 @@ class _WebViewPageState extends State<WebViewPage> {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            ElevatedButton.icon(
+              icon: const Icon(Icons.text_fields, size: 16),
+              label: const Text('填文本'),
+              onPressed: () => _assign(StepAction.fillText, labelCtrl.text,
+                  valueCtrl.text,
+                  kind: StepKind.textField),
+            ),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.touch_app, size: 16),
+              label: const Text('点击'),
+              style: ElevatedButton.styleFrom(
+                  primary: Colors.green.shade700, onPrimary: Colors.white),
+              onPressed: () => _assign(StepAction.click, labelCtrl.text,
+                  valueCtrl.text,
+                  kind: StepKind.action),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.how_to_reg, size: 16),
+              label: const Text('签到按钮'),
+              onPressed: () => _assign(StepAction.click, labelCtrl.text,
+                  valueCtrl.text,
+                  kind: StepKind.signButton),
+            ),
+            if (isImg)
               ElevatedButton.icon(
-                icon: const Icon(Icons.text_fields, size: 16),
-                label: const Text('设为填文本'),
-                onPressed: () => _assign(
-                    StepAction.fillText, labelCtrl.text, valueCtrl.text),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.touch_app, size: 16),
-                label: const Text('设为点击'),
+                icon: const Icon(Icons.emoji_emotions, size: 16),
+                label: const Text('抓为表情'),
                 style: ElevatedButton.styleFrom(
-                    primary: Colors.green.shade700,
-                    onPrimary: Colors.white),
-                onPressed: () =>
-                    _assign(StepAction.click, labelCtrl.text, valueCtrl.text),
+                    primary: Colors.orange.shade700, onPrimary: Colors.white),
+                onPressed: () => _saveAsEmoji(
+                    labelCtrl.text.isNotEmpty
+                        ? labelCtrl.text
+                        : ((p['imgAlt'] as String?) ?? '')),
               ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => setState(() => _picked = null),
-                child: const Text('忽略'),
-              ),
-            ],
-          ),
+            TextButton(
+              onPressed: () => setState(() => _picked = null),
+              child: const Text('忽略'),
+            ),
+          ]),
         ],
       ),
     );

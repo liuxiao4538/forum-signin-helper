@@ -42,6 +42,51 @@ String moodEmoji(String mood) {
   }
 }
 
+/// 步骤语义：普通动作 / 点表情 / 点文本框 / 点签到按钮
+/// 用于「点表情 → 点文本框 → 点签到按钮」成套流程的展示与排序。
+enum StepKind { action, emoji, textField, signButton }
+
+extension StepKindX on StepKind {
+  String get wire {
+    switch (this) {
+      case StepKind.emoji:
+        return 'emoji';
+      case StepKind.textField:
+        return 'text';
+      case StepKind.signButton:
+        return 'sign';
+      default:
+        return 'action';
+    }
+  }
+
+  static StepKind fromWire(String s) {
+    switch (s) {
+      case 'emoji':
+        return StepKind.emoji;
+      case 'text':
+        return StepKind.textField;
+      case 'sign':
+        return StepKind.signButton;
+      default:
+        return StepKind.action;
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case StepKind.emoji:
+        return '表情';
+      case StepKind.textField:
+        return '文本框';
+      case StepKind.signButton:
+        return '签到按钮';
+      default:
+        return '动作';
+    }
+  }
+}
+
 /// 一个脚本步骤 = 定位到某个网页元素 + 对它做的动作
 class ScriptStep {
   String id;
@@ -51,6 +96,7 @@ class ScriptStep {
   String label; // 可读名称，如 "用户名输入框"
   String value; // fillText 时填入的文本；支持 {mood} / {message} 占位
   int delayMs; // 执行本步前等待毫秒
+  StepKind kind; // 步骤语义（表情/文本框/签到按钮/普通动作）
 
   ScriptStep({
     String? id,
@@ -60,6 +106,7 @@ class ScriptStep {
     this.label = '',
     this.value = '',
     this.delayMs = 300,
+    this.kind = StepKind.action,
   }) : id = id ?? DateTime.now().microsecondsSinceEpoch.toString();
 
   Map<String, dynamic> toJson() => {
@@ -70,6 +117,7 @@ class ScriptStep {
         'label': label,
         'value': value,
         'delayMs': delayMs,
+        'kind': kind.wire,
       };
 
   factory ScriptStep.fromJson(Map<String, dynamic> m) => ScriptStep(
@@ -80,6 +128,36 @@ class ScriptStep {
         label: (m['label'] as String?) ?? '',
         value: (m['value'] as String?) ?? '',
         delayMs: (m['delayMs'] as int?) ?? 300,
+        kind: StepKindX.fromWire((m['kind'] as String?) ?? 'action'),
+      );
+}
+
+/// 从网页真实抓取到的表情（不是内置硬编码）
+class SignEmoji {
+  String label; // 表情名称（alt/title/文字）
+  String imgUrl; // 真实图片地址（可能是相对路径，抓取时已尽量转绝对）
+  String selector; // 点击该表情的 CSS 选择器
+  String value; // 表情写入表单的值（若能读到）
+
+  SignEmoji({
+    required this.label,
+    required this.imgUrl,
+    required this.selector,
+    this.value = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'imgUrl': imgUrl,
+        'selector': selector,
+        'value': value,
+      };
+
+  factory SignEmoji.fromJson(Map<String, dynamic> m) => SignEmoji(
+        label: (m['label'] as String?) ?? '',
+        imgUrl: (m['imgUrl'] as String?) ?? '',
+        selector: (m['selector'] as String?) ?? '',
+        value: (m['value'] as String?) ?? '',
       );
 }
 
@@ -126,6 +204,8 @@ class Site {
   bool hasText;
   String mood; // 选中的心情（重放时替换 {mood}）
   String message; // 今天想说的话（重放时替换 {message}，留空用全局模板）
+  List<SignEmoji> emojiList; // 从网站真实抓取的表情（不是内置硬编码）
+  String cookie; // 用户粘贴导入的 Cookie 字符串（name=value;...）
 
   Site({
     required this.code,
@@ -138,7 +218,9 @@ class Site {
     this.hasText = false,
     this.mood = '开心',
     this.message = '',
-  });
+    List<SignEmoji>? emojiList,
+    this.cookie = '',
+  }) : emojiList = emojiList ?? <SignEmoji>[];
 
   Site copy() => Site(
         code: code,
@@ -151,6 +233,8 @@ class Site {
         hasText: hasText,
         mood: mood,
         message: message,
+        emojiList: List<SignEmoji>.from(emojiList),
+        cookie: cookie,
       );
 
   Map<String, dynamic> toJson() => {
@@ -164,6 +248,8 @@ class Site {
         'hasText': hasText,
         'mood': mood,
         'message': message,
+        'emojiList': emojiList.map((e) => e.toJson()).toList(),
+        'cookie': cookie,
       };
 
   factory Site.fromJson(Map<String, dynamic> m) => Site(
@@ -177,5 +263,9 @@ class Site {
         hasText: (m['hasText'] as bool?) ?? false,
         mood: (m['mood'] as String?) ?? '开心',
         message: (m['message'] as String?) ?? '',
+        emojiList: ((m['emojiList'] as List?) ?? [])
+            .map((e) => SignEmoji.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        cookie: (m['cookie'] as String?) ?? '',
       );
 }

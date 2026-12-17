@@ -6,6 +6,27 @@
 
 ---
 
+## v2.9 — 2026-12-18
+
+> Flutter 架构迭代。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=290 / versionName=2.9.0`，APK `ForumSignIn-Flutter-v2.9-debug.apk`。
+
+**修复（用户反馈四条）**
+- **表情对不上**：此前表情是内置硬编码 10 个（kMoodOptions），与网站真实表情数量不一致。本版改为「框选录制时逐个抓取真实表情」：点网页表情图片 →「抓为表情」→ 读出真实图片 URL/alt/选择器，存入该站表情库；站点页展示真实表情图片网格，点选即选中，数量与网站一致。内置表情仅作未抓取时的回退。
+- **脚本流程成套**：录制器区分「填文本 / 点击 / 签到按钮 / 表情」四类步骤，支持「点表情 → 点文本框 → 点签到按钮」顺序流程。
+- **Cookie 登录**：站点页加「Cookie 登录」入口，粘贴 `name=value;...` 字符串解析后注入 WebView 域名并保存，供登录态与静默签到复用。不猜测、不伪造。
+- **自动签到静默化**：由「弹 WebView 页面自动重放」改为 `HeadlessInAppWebView` 后台无界面执行脚本，全程不弹网页；执行结果以对话框汇总（成功/失败步数），检测到重定向到登录页时提示先登录/导 Cookie。
+
+**数据层**
+- `ScriptStep` 增加 `kind`（action/emoji/textField/signButton），`Site` 增加 `emojiList`/`cookie` 字段；`Storage.updateSite()` 按 code 更新，避免覆盖整个站点表。均向后兼容。
+
+**边界（不变）**
+不绕过验证码/滑块/WAF，不模拟广告，不刷分。静默签到只执行用户录制过的步骤；执行成功 ≠ 签到成功，需到网站确认。
+
+**待真机验证**
+Headless WebView 在本机的可用性、Cookie 注入是否命中登录态、真实表情图片能否加载（防盗链/相对路径）、脚本选择器在动态页面是否稳定、静默签到重定向判断。
+
+---
+
 ## v2.8 — 2026-12-18
 
 > Flutter 架构迭代。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=280 / versionName=2.8.0`，APK `ForumSignIn-Flutter-v2.8-debug.apk`。

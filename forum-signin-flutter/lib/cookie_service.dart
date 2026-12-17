@@ -69,4 +69,37 @@ class CookieService {
   }
 
   static Future<String> outputDirPath() async => (await _outDir()).path;
+
+  /// 把用户粘贴的 Cookie 字符串（name=value; name2=value2; ...）注入到站点域名。
+  /// 只使用用户显式提供的字符串，不做任何猜测/伪造。返回成功注入的条数。
+  /// 支持浏览器复制来的整行（含 "Cookie: " 前缀）与换行分隔。
+  static Future<int> importCookieString(Site site, String raw) async {
+    final cm = CookieManager.instance();
+    final uri = Uri.tryParse(site.signInUrl.isNotEmpty ? site.signInUrl : site.url);
+    if (uri == null) return 0;
+    var text = raw.trim();
+    if (text.isEmpty) return 0;
+    // 去掉可能的 "Cookie:" 前缀
+    if (text.toLowerCase().startsWith('cookie:')) {
+      text = text.substring(7);
+    }
+    // 按分号或换行拆分，支持 "name=value" 或 "name=value;"
+    final parts = text.split(RegExp(r'[;\n\r]'));
+    int count = 0;
+    for (final part in parts) {
+      final seg = part.trim();
+      if (seg.isEmpty || !seg.contains('=')) continue;
+      final idx = seg.indexOf('=');
+      final name = seg.substring(0, idx).trim();
+      final value = seg.substring(idx + 1).trim();
+      if (name.isEmpty || value.isEmpty) continue;
+      try {
+        await cm.setCookie(url: uri, name: name, value: value);
+        count++;
+      } catch (_) {
+        // 单条失败不影响其它条
+      }
+    }
+    return count;
+  }
 }

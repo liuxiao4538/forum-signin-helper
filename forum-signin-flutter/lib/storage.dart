@@ -62,6 +62,18 @@ class Storage {
   static Future<void> saveSites(List<Site> sites) =>
       p.setString(_kSites, jsonEncode(sites.map((s) => s.toJson()).toList()));
 
+  /// 按 code 更新单个站点，避免用单元素列表覆盖整个站点表。
+  static Future<void> updateSite(Site site) async {
+    final sites = loadSites();
+    final idx = sites.indexWhere((s) => s.code == site.code);
+    if (idx >= 0) {
+      sites[idx] = site;
+    } else {
+      sites.add(site);
+    }
+    await saveSites(sites);
+  }
+
   // ---------- 脚本 ----------
   static SignScript loadScript(String siteCode) {
     final s = p.getString(_kScriptPrefix + siteCode);
