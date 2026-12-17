@@ -88,6 +88,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { moods.collect { _moods.value = it } }
         viewModelScope.launch { says.collect { _says.value = it } }
         viewModelScope.launch {
+            settingsStore.siteTags.collect { map ->
+                SiteRepository.sites.forEach { site ->
+                    val raw = map[site.code].orEmpty()
+                    site.tags = if (raw.isBlank()) site.defaultTags
+                                else raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                }
+                refresh()
+            }
+        }
+        viewModelScope.launch {
             settingsStore.siteNames.collect { map ->
                 SiteRepository.sites.forEach { site ->
                     val custom = map[site.code].orEmpty()
@@ -215,6 +225,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         site.displayName = if (value.isBlank()) site.name else value.trim()
         refresh()
         _toast.value = "站点名称已更新"
+    }
+
+    fun setSiteTags(code: String, tags: List<String>) = viewModelScope.launch {
+        val cleaned = tags.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        settingsStore.setSiteTags(code, cleaned.joinToString(","))
+        val site = SiteRepository.find(code) ?: return@launch
+        site.tags = cleaned
+        refresh()
+        _toast.value = "签到标签已更新"
+    }
+
+    fun resetSiteTags(code: String) = viewModelScope.launch {
+        settingsStore.setSiteTags(code, "")
+        val site = SiteRepository.find(code) ?: return@launch
+        site.tags = site.defaultTags
+        refresh()
+        _toast.value = "已恢复默认标签"
     }
 
     fun setSiteMood(code: String, mood: String) =
