@@ -10,6 +10,38 @@ extension StepActionX on StepAction {
       s == 'fill' ? StepAction.fillText : StepAction.click;
 }
 
+/// 心情选项（表情）。重放时将 {mood} 替换为选中的词。
+const List<String> kMoodOptions = <String>[
+  '开心', '快乐', '难过', '生气', '苦恼', '尴尬', '疲惫', '思考', '平静', '惊喜',
+];
+
+String moodEmoji(String mood) {
+  switch (mood) {
+    case '开心':
+      return '😊';
+    case '快乐':
+      return '😄';
+    case '难过':
+      return '😢';
+    case '生气':
+      return '😠';
+    case '苦恼':
+      return '😣';
+    case '尴尬':
+      return '😳';
+    case '疲惫':
+      return '😩';
+    case '思考':
+      return '🤔';
+    case '平静':
+      return '😌';
+    case '惊喜':
+      return '😲';
+    default:
+      return '🙂';
+  }
+}
+
 /// 一个脚本步骤 = 定位到某个网页元素 + 对它做的动作
 class ScriptStep {
   String id;
@@ -17,7 +49,7 @@ class ScriptStep {
   String selector; // CSS 选择器（优先 id，其次稳定 path）
   String tag; // 元素标签，仅供展示
   String label; // 可读名称，如 "用户名输入框"
-  String value; // fillText 时填入的文本
+  String value; // fillText 时填入的文本；支持 {mood} / {message} 占位
   int delayMs; // 执行本步前等待毫秒
 
   ScriptStep({
@@ -85,8 +117,15 @@ class Site {
   String name;
   String url; // 打开/登录入口
   String signInUrl; // 签到入口（尽量指向签到页）
-  bool enabled;
+  bool enabled; // 显示/隐藏
   int order;
+
+  // —— 站点级「表情 / 文本框」选项 ——
+  // 部分站点没有心情选择和留言框；没有的站点在设置里关掉，站点页就不显示。
+  bool hasEmoji;
+  bool hasText;
+  String mood; // 选中的心情（重放时替换 {mood}）
+  String message; // 今天想说的话（重放时替换 {message}，留空用全局模板）
 
   Site({
     required this.code,
@@ -95,6 +134,10 @@ class Site {
     required this.signInUrl,
     this.enabled = true,
     this.order = 0,
+    this.hasEmoji = false,
+    this.hasText = false,
+    this.mood = '开心',
+    this.message = '',
   });
 
   Site copy() => Site(
@@ -104,6 +147,10 @@ class Site {
         signInUrl: signInUrl,
         enabled: enabled,
         order: order,
+        hasEmoji: hasEmoji,
+        hasText: hasText,
+        mood: mood,
+        message: message,
       );
 
   Map<String, dynamic> toJson() => {
@@ -113,6 +160,10 @@ class Site {
         'signInUrl': signInUrl,
         'enabled': enabled,
         'order': order,
+        'hasEmoji': hasEmoji,
+        'hasText': hasText,
+        'mood': mood,
+        'message': message,
       };
 
   factory Site.fromJson(Map<String, dynamic> m) => Site(
@@ -122,5 +173,9 @@ class Site {
         signInUrl: (m['signInUrl'] as String?) ?? (m['url'] as String?) ?? '',
         enabled: (m['enabled'] as bool?) ?? true,
         order: (m['order'] as int?) ?? 0,
+        hasEmoji: (m['hasEmoji'] as bool?) ?? false,
+        hasText: (m['hasText'] as bool?) ?? false,
+        mood: (m['mood'] as String?) ?? '开心',
+        message: (m['message'] as String?) ?? '',
       );
 }

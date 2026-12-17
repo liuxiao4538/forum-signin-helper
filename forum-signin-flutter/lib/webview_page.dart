@@ -10,8 +10,18 @@ import 'storage.dart' as store;
 class WebViewPage extends StatefulWidget {
   final Site site;
   final bool startAtSignIn;
-  const WebViewPage({Key? key, required this.site, this.startAtSignIn = false})
-      : super(key: key);
+  // 自动签到：页面加载完成后自动重放脚本（不绕过验证码/滑块，需人工的仍人工）
+  final bool autoReplay;
+  final String mood; // 替换脚本里的 {mood}
+  final String message; // 替换脚本里的 {message}
+  const WebViewPage({
+    Key? key,
+    required this.site,
+    this.startAtSignIn = false,
+    this.autoReplay = false,
+    this.mood = '',
+    this.message = '',
+  }) : super(key: key);
 
   @override
   State<WebViewPage> createState() => _WebViewPageState();
@@ -25,6 +35,7 @@ class _WebViewPageState extends State<WebViewPage> {
   final List<String> _logs = <String>[];
   Map<String, dynamic>? _picked; // 最近点中的元素信息
   double _progress = 0;
+  bool _autoReplayAttempted = false;
   String get _initialUrl =>
       widget.startAtSignIn && widget.site.signInUrl.isNotEmpty
           ? widget.site.signInUrl
@@ -217,6 +228,23 @@ class _WebViewPageState extends State<WebViewPage> {
     }
   }
 
+  /// 把脚本里的 {mood}/{message} 占位替换为本站点配置值；
+  /// message 留空时回退到全局模板。仅当设置里「启用填字」打开时才替换。
+  String _resolveValue(String raw) {
+    if (!store.Storage.fillTextEnabled) return raw;
+    var out = raw;
+    if (out.contains('{mood}')) {
+      out = out.replaceAll('{mood}', widget.mood.isNotEmpty ? widget.mood : '开心');
+    }
+    if (out.contains('{message}')) {
+      var msg = widget.message.isNotEmpty
+          ? widget.message
+          : store.Storage.globalMessage;
+      out = out.replaceAll('{message}', msg);
+    }
+    return out;
+  }
+
   // ---------- 重放 ----------
   Future<void> _replay() async {
     final c = _ctrl;
@@ -241,8 +269,10 @@ class _WebViewPageState extends State<WebViewPage> {
       if (s.delayMs > 0) {
         await Future.delayed(Duration(milliseconds: s.delayMs));
       }
+      // 占位替换：让站点页选的心情/留言进入脚本填字步骤
+      final resolved = _resolveValue(s.value);
       final res = await c.evaluateJavascript(
-          source: _jsApply(s.action, s.selector, s.value));
+          source: _jsApply(s.action, s.selector, resolved));
       Map<String, dynamic>? m;
       if (res is Map) {
         m = Map<String, dynamic>.from(res);
@@ -355,6 +385,15 @@ class _WebViewPageState extends State<WebViewPage> {
                           source: _jsHelpers + _jsStartPicker);
                     }
                     _log('页面加载：${url?.toString() ?? ''}');
+                    // 自动签到：首屏加载完成后延迟触发一次脚本重放
+                    if (widget.autoReplay &&
+                        !_autoReplayAttempted &&
+                        _script.steps.isNotEmpty) {
+                      _autoReplayAttempted = true;
+                      _log('自动签到：1.2 秒后重放脚本');
+                      await Future.delayed(const Duration(milliseconds: 1200));
+                      if (mounted) _replay();
+                    }
                   },
                   onProgressChanged: (c, progress) {
                     if (!_replaying) {

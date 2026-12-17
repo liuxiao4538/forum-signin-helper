@@ -8,6 +8,8 @@ class Storage {
   static const _kSites = 'sites_v1';
   static const _kScriptPrefix = 'script_v1_';
   static const _kDark = 'dark_mode';
+  static const _kFillText = 'enable_fill_text';
+  static const _kGlobalMessage = 'global_message';
   static SharedPreferences? _prefs;
 
   static Future<void> init() async =>
@@ -83,4 +85,11 @@ class Storage {
   // ---------- 设置 ----------
   static bool get darkMode => p.getBool(_kDark) ?? false;
   static Future<void> setDarkMode(bool v) => p.setBool(_kDark, v);
+
+  static bool get fillTextEnabled => p.getBool(_kFillText) ?? false;
+  static Future<void> setFillTextEnabled(bool v) => p.setBool(_kFillText, v);
+
+  static String get globalMessage => p.getString(_kGlobalMessage) ?? '';
+  static Future<void> setGlobalMessage(String v) =>
+      p.setString(_kGlobalMessage, v);
 }
