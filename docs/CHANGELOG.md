@@ -6,6 +6,29 @@
 
 ---
 
+## v1.0.0-flutter — 2026-12-18
+
+> **新架构分支**：从 Kotlin/Compose 重写为 Flutter，聚焦「可视化框选绑定签到」核心功能。
+> 工程：`/workspace/forum-signin-flutter/`（包名 `com.forumsignin.forum_signin_flutter`）。
+> 参考 south-plus-pro 的 Flutter + WebView 架构思路，但为多站通用工作台，非单站定制客户端。
+
+**新增**
+- **可视化框选录制器（核心）**：站点网页进入「框选录制」模式 → 手指点网页输入框/按钮 → JS 捕获阶段拦截点击并高亮元素 → 读出 tag/id/name/value/文本/CSS 定位 → Flutter 面板指派角色「填文本 / 点击 / 忽略」→ 生成该站可编辑的签到脚本（步骤可排序、删除、改名）。
+- **脚本重放**：按脚本步骤在 WebView 内 JS 注入：定位元素 → 填值（触发 input/change）→ 点击；逐步执行并输出日志；失败步骤明确提示，不静默跳过。
+- **Cookie 管理**：WebView 自动持有登录态；提供当前站点 Cookie 查看/导出（可复制）。不复用旧明文 Cookie，需在新 App 内重新登录。
+- **13 站样例预置**：旧版 S1–S13 网址/名称作为可编辑样例导入，可增删改、搜索、启用/禁用、恢复样例；**不预置任何站点专用签到 DOM 规则**（规则由用户自己框选录制）。
+- **深色模式**：Material3 主题，亮/暗切换持久化。
+- **合规边界写进关于页**：不绕过验证码/滑块/WAF，不模拟广告，不刷分；需要人工处理的环节由用户完成，脚本不保证签到成功。
+
+**技术约束**
+- Flutter 3.0.0 / Dart 2.17.0（沙箱环境版本），依赖锁定 `flutter_inappwebview 5.4.3`、`shared_preferences 2.0.15`、`path_provider 2.0.11`。
+- minSdk 21 / targetSdk 35，开启明文流量（兼容 S8 这类 HTTP 站点）。
+
+**待真机验证**
+- 框选命中率与 CSS 选择器稳定性、重放时序、验证码/滑块站点的手动衔接、Cookie 导出内容完整性。
+
+---
+
 ## v2.5 — 2026-12-17
 
 > 全 App 界面与交互重建（对应 APK `ForumSignIn-v2.5-debug.apk`）。从 `/workspace/forum-signin-helper` 源码 `clean` 后完整重建。

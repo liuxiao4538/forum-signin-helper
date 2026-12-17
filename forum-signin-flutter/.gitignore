@@ -1,0 +1,7 @@
+.dart_tool/
+.idea/
+build/
+*.iml
+android/.gradle/
+android/local.properties
+android/app/build/
