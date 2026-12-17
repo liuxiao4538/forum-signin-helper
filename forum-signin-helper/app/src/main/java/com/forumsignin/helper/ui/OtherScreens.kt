@@ -3,6 +3,7 @@
 package com.forumsignin.helper.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.forumsignin.helper.MainViewModel
 import com.forumsignin.helper.SignState
+import com.forumsignin.helper.SignTags
+import com.forumsignin.helper.SiteConfig
 
 /** 积分 / 记录页 */
 @Composable
@@ -121,6 +125,16 @@ fun SettingsScreen(vm: MainViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle(initialValue = com.forumsignin.helper.AppSettings())
     val sites by vm.sites.collectAsStateWithLifecycle()
     val hidden by vm.hiddenCodes.collectAsStateWithLifecycle(emptySet())
+    var tagEditSite by remember { mutableStateOf<SiteConfig?>(null) }
+
+    tagEditSite?.let { site ->
+        TagEditDialog(
+            site = site,
+            onDismiss = { tagEditSite = null },
+            onSave = { tags -> vm.setSiteTags(site.code, tags); tagEditSite = null },
+            onReset = { vm.resetSiteTags(site.code); tagEditSite = null }
+        )
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp, vertical = 24.dp)) {
@@ -172,6 +186,26 @@ fun SettingsScreen(vm: MainViewModel) {
         }
 
         Spacer(Modifier.height(16.dp))
+        Text("签到方式标签", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground)
+        Text("按站点签到方式标注：表情 / 文字 / 滑块 / 一键 / 验证；也可自定义。标签仅作提示，不影响签到。",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        sites.forEach { site ->
+            Row(Modifier.fillMaxWidth().clickable { tagEditSite = site }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${site.code} · ${site.displayName}", fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (site.tags.isEmpty()) "（无标签）" else site.tags.joinToString("  ") { SignTags.display(it) },
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("编辑 ›", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
         Text("凭据与备份（测试版）", fontSize = 17.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
         Button(onClick = {
@@ -196,6 +230,74 @@ fun SettingSwitch(title: String, desc: String, checked: Boolean, onChange: (Bool
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/** 签到方式标签编辑：标准标签点击增删 + 自定义文字标签 */
+@Composable
+private fun TagEditDialog(
+    site: SiteConfig,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+    onReset: () -> Unit
+) {
+    val selected = remember { mutableStateListOf(*site.tags.toTypedArray()) }
+    var custom by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("签到方式标签 · ${site.displayName}") },
+        text = {
+            Column {
+                Text("点击切换内置标签；下方可添加自定义标签。仅作提示，不影响签到。",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Text("内置标签：", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    SignTags.STANDARD.forEach { tag ->
+                        val on = tag.code in selected
+                        TextButton(onClick = {
+                            if (on) selected.remove(tag.code) else selected.add(tag.code)
+                        }) {
+                            Text((if (on) "✓ " else "+ ") + SignTags.display(tag.code),
+                                color = if (on) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("当前标签（点 × 删除）：", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    selected.forEach { tag ->
+                        TextButton(onClick = { selected.remove(tag) }) {
+                            Text(SignTags.display(tag) + " ×",
+                                color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (selected.isEmpty()) {
+                        Text("（无）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = custom, onValueChange = { custom = it },
+                    label = { Text("自定义标签") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = {
+                    val v = custom.trim()
+                    if (v.isNotBlank() && v !in selected) { selected.add(v); custom = "" }
+                }) { Text("添加自定义标签") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(selected.toList()) }) { Text("保存") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReset) { Text("恢复默认") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        }
+    )
 }
 
 /** 关于页 */
