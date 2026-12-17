@@ -53,6 +53,7 @@ import com.forumsignin.helper.LoginActivity
 import com.forumsignin.helper.MainViewModel
 import com.forumsignin.helper.MOOD_OPTIONS
 import com.forumsignin.helper.SignState
+import com.forumsignin.helper.SignTags
 import com.forumsignin.helper.SiteConfig
 import com.forumsignin.helper.SiteRepository
 
@@ -148,7 +149,7 @@ fun SitesScreen(vm: MainViewModel) {
         items(
             items = sites,
             // 复合 key：把影响 UI 的字段都带上，保证状态更新能重组对应卡片
-            key = { s -> "${s.code}|${s.state.name}|${s.lastResult}|${s.todayGain}|${s.points}|${s.continuousDays}|${s.displayName}|${s.code in loggedInCodes}" }
+            key = { s -> "${s.code}|${s.state.name}|${s.lastResult}|${s.todayGain}|${s.points}|${s.continuousDays}|${s.displayName}|${s.tags.joinToString(",")}|${s.code in loggedInCodes}" }
         ) { site -> SiteCard(
             site = site,
             loggedIn = site.code in loggedInCodes,
@@ -237,9 +238,9 @@ private fun SiteCard(
                 Pill(if (loggedIn) "● 已登录" else "○ 未登录",
                     if (loggedIn) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (site.hasSlider) {
-                    Spacer(Modifier.width(8.dp))
-                    Pill("滑块", MaterialTheme.colorScheme.secondary)
+                site.tags.forEach { tag ->
+                    Spacer(Modifier.width(6.dp))
+                    Pill(SignTags.display(tag), MaterialTheme.colorScheme.secondary)
                 }
             }
 
