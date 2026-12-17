@@ -48,6 +48,7 @@ import com.forumsignin.helper.SiteConfig
 @Composable
 fun RecordsScreen(vm: MainViewModel) {
     val sites by vm.sites.collectAsStateWithLifecycle()
+    val checking by vm.checking.collectAsStateWithLifecycle()
     var addFor by remember { mutableStateOf<String?>(null) }
 
     addFor?.let { code ->
@@ -59,16 +60,57 @@ fun RecordsScreen(vm: MainViewModel) {
         )
     }
 
+    // 今日统计：已签站数 / 积分合计 / 金钱合计；抓不到的站不计入合计并单独标注
+    val signedCount = sites.count { it.state == SignState.SIGNED || it.state == SignState.ALREADY }
+    val hasFetched = sites.any { it.pointsFetched || it.lastCheckAt.isNotBlank() }
+    val pointSum = sites.filter { it.pointsFetched }.sumOf { it.todayGain }
+    val moneyVals = sites.mapNotNull { it.money }
+    val moneySum = if (moneyVals.isNotEmpty()) moneyVals.sum() else null
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp, vertical = 24.dp)) {
         Text("签到记录", fontSize = 34.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
-        Text("各论坛今日签到积分", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
+        Text("实时抓取各站签到状态与积分/金钱", fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
 
-        Text("签到成功的站点会自动解析积分；滑块站解析不到时，点站点右侧「+分」手动补录。",
+        // 实时抓取按钮
+        Button(
+            onClick = { vm.refreshAllStatus() }, enabled = !checking,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) { Text(if (checking) "正在抓取各站…" else "⟳ 实时抓取今日数据") }
+        Spacer(Modifier.height(8.dp))
+        Text("带 Cookie 只读打开各站签到页抓取，不提交签到。抓不到的显示「—」，不编造数值。",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+
+        // 今日统计条
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("今日已签", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$signedCount 站", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("今日积分", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (hasFetched) "+$pointSum" else "—", fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("今日金钱", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(moneySum?.toString() ?: "—", fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("积分/金钱合计仅统计成功抓取的站点；各站货币名称不同（KFB/金币/酱油等）。",
+            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
 
         sites.forEach { site ->
             Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(16.dp),
@@ -79,9 +121,12 @@ fun RecordsScreen(vm: MainViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text(site.displayName, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurface)
-                        Text("今日 +${site.todayGain} 分 · 累计 ${site.points} 分", fontSize = 12.sp,
+                        val gainText = if (site.pointsFetched) "今日 +${site.todayGain} 分" else "今日积分 —"
+                        val moneyText = site.money?.let { " · 金钱 $it" } ?: ""
+                        Text("$gainText$moneyText · 累计 ${site.points} 分", fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("连续 ${site.continuousDays} 天 · ${site.state.label}", fontSize = 11.sp,
+                        val src = if (site.lastCheckAt.isNotBlank()) "抓取于 ${site.lastCheckAt}" else "未抓取/手动记录"
+                        Text("连续 ${site.continuousDays} 天 · ${site.state.label} · $src", fontSize = 11.sp,
                             color = if (site.state == SignState.SIGNED || site.state == SignState.ALREADY)
                                 MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -90,7 +135,7 @@ fun RecordsScreen(vm: MainViewModel) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("注：签到状态与积分已持久化到本机，跨天自动重置签到态与今日积分。",
+        Text("注：签到状态与积分已持久化到本机，跨天自动重置签到态与今日积分。抓取结果以网站为准，会覆盖手动标记。",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -316,6 +361,23 @@ fun AboutScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("一个 App 管理多个论坛的每日签到。半自动工作台：滑块/验证码由你在内置网页手动完成，程序不自动绕过。",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("版本与更新", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                Text("当前版本：v2.4（测试版 · debug）", fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text("源码与更新：github.com/liuxiao4538/forum-signin-helper",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text("下载更新：该仓库 Releases 页面（ForumSignIn-v*.apk）",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(12.dp))
