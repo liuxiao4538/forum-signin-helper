@@ -6,6 +6,23 @@
 
 ---
 
+## v2.8 — 2026-12-18
+
+> Flutter 架构迭代。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=280 / versionName=2.8.0`，APK `ForumSignIn-Flutter-v2.8-debug.apk`。
+
+**修改（流畅度 / 动画）**
+- 站点卡片展开收起：由瞬间出现/消失改为 `AnimatedSize` 高度过渡 + 箭头 `AnimatedRotation` 旋转 180°，消除「生硬」感。
+- 底部三栏切换：`IndexedStack` 瞬切改为 `PageView` 左右滑动过渡（320ms easeInOutCubic），点击底部栏平滑滑动，手势滑动与底部栏高亮同步。
+- WebView「录制中」气泡：`TweenAnimationBuilder` 淡入 + 轻微下滑入场。
+- WebView 框选面板：`AnimatedSize` 高度过渡，弹出/收起更柔和。
+- 静态分析通过（仅余 lint 提示，无编译错误）；版本号三处统一 v2.8。
+
+**未改动**
+- 签到脚本录制/重放、Cookie、填字、表情/留言等业务逻辑本轮未改，仅调整动画与交互过渡。
+- 说明：动画观感与流畅度需真机验证；Flutter debug 包含引擎，体积与帧率不代表 release。
+
+---
+
 ## v2.7 — 2026-12-18
 
 > Flutter 架构迭代。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=270 / versionName=2.7.0`，APK `ForumSignIn-Flutter-v2.7-debug.apk`。

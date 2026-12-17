@@ -405,21 +405,40 @@ class _WebViewPageState extends State<WebViewPage> {
                   Positioned(
                     left: 12,
                     top: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.9),
-                        borderRadius: BorderRadius.circular(20),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, child) => Opacity(
+                        opacity: t,
+                        child: Transform.translate(
+                          offset: Offset(0, -10 * (1 - t)),
+                          child: child,
+                        ),
                       ),
-                      child: const Text('录制中：点网页元素框选',
-                          style: TextStyle(color: Colors.white, fontSize: 12)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text('录制中：点网页元素框选',
+                            style: TextStyle(color: Colors.white, fontSize: 12)),
+                      ),
                     ),
                   ),
               ],
             ),
           ),
-          if (_picked != null) _pickedPanel(_picked!),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: _picked != null
+                ? _pickedPanel(_picked!)
+                : const SizedBox(width: double.infinity),
+          ),
           Expanded(
             flex: 4,
             child: _scriptPanel(),

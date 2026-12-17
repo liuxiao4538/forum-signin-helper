@@ -54,11 +54,19 @@ class _AppShellState extends State<AppShell> {
   int _tab = 0;
   List<Site> _sites = <Site>[];
   final Set<String> _expanded = <String>{};
+  // 三栏滑动切换控制器（带过渡动画，避免瞬切生硬）
+  final PageController _pageCtrl = PageController(initialPage: 0);
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
   }
 
   void _load() => setState(() => _sites = store.Storage.loadSites());
@@ -154,7 +162,15 @@ class _AppShellState extends State<AppShell> {
           : null,
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tab,
-        onTap: (i) => setState(() => _tab = i),
+        onTap: (i) {
+          // 先切状态让底部高亮立即响应，再平滑滑动到目标页
+          setState(() => _tab = i);
+          _pageCtrl.animateToPage(
+            i,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeInOutCubic,
+          );
+        },
         type: BottomNavigationBarType.fixed,
         selectedItemColor: Theme.of(context).colorScheme.primary,
         items: const [
@@ -163,8 +179,12 @@ class _AppShellState extends State<AppShell> {
           BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: '设置'),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
+      // PageView：三栏左右滑动切换；onPageChanged 让手势滑动与底部栏同步
+      body: PageView(
+        controller: _pageCtrl,
+        onPageChanged: (i) {
+          if (_tab != i) setState(() => _tab = i);
+        },
         children: [
           _homeTab(),
           _sitesTab(),
@@ -340,7 +360,13 @@ class _AppShellState extends State<AppShell> {
               Text(site.hasScriptLabel(hasScript), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
             ])),
             IconButton(
-              icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+              tooltip: expanded ? '收起' : '展开',
+              icon: AnimatedRotation(
+                turns: expanded ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeInOutCubic,
+                child: const Icon(Icons.expand_more),
+              ),
               onPressed: () => setState(() {
                 expanded ? _expanded.remove(site.code) : _expanded.add(site.code);
               }),
@@ -354,9 +380,17 @@ class _AppShellState extends State<AppShell> {
             if (site.hasText)
               const Chip(label: Text('文字'), visualDensity: VisualDensity.compact),
           ]),
-          if (expanded) ...[
-            const SizedBox(height: 10),
-            if (site.hasEmoji) ...[
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: ClipRect(
+              child: expanded
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 10),
+                        if (site.hasEmoji) ...[
               Text('自动签到内容', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurface)),
               const SizedBox(height: 6),
               InputDecorator(
@@ -430,7 +464,11 @@ class _AppShellState extends State<AppShell> {
                 child: const Text('删除脚本'),
               ),
             ]),
-          ],
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
         ]),
       ),
     );
@@ -556,7 +594,7 @@ class _AppShellState extends State<AppShell> {
         Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: ListTile(
-            title: const Text('论坛签到助手 · Flutter 版 v2.7'),
+            title: const Text('论坛签到助手 · Flutter 版 v2.8'),
             subtitle: const Text('框选录制签到脚本 · 不绕过验证码/滑块 · 不刷分'),
             onTap: _about,
           ),
@@ -650,7 +688,7 @@ class _AppShellState extends State<AppShell> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Text('论坛签到助手 · Flutter 版 v2.7', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('论坛签到助手 · Flutter 版 v2.8', style: TextStyle(fontWeight: FontWeight.bold)),
             SizedBox(height: 8),
             Text('核心：可视化框选录制签到脚本。网页 → 框选输入框/按钮 → 指派「填文本 / 点击」→ 重放。'),
             SizedBox(height: 8),
