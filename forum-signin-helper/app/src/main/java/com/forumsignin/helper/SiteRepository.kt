@@ -67,11 +67,14 @@ object SiteRepository {
             code = "S7", name = "ZodGame", url = "https://zodgame.xyz/",
             signinUrl = "https://zodgame.xyz/plugin.php?id=dsu_paulsign:sign&mobile=yes",
             template = SignTemplate.DSU_PAULSIGN,
-            system = "Discuz X3.4", colorHex = "#A5D6A7", defaultMode = SignMode.MANUAL,
+            system = "Discuz X3.4", colorHex = "#A5D6A7", defaultMode = SignMode.AUTO,
             hasSlider = false,
-            successKeywords = listOf("签到成功", "签到提示", "获得随机奖励"),
+            successKeywords = listOf("签到成功", "签到提示", "获得随机奖励", "本次签到"),
             alreadyKeywords = listOf("今天已签到", "您今天已经签到过了", "签到时间还未开始"),
-            ruleReady = false, note = "已确认Discuz X3.4+dsu_paulsign(触屏版mobile=yes)，已签页文案已抓；提交参数(qdxq/qdmode)待抓签到前页，暂手动；积分单位'酱油(瓶)'"
+            ruleReady = true,
+            note = "已实测未签页：手机触屏版，表单仅 formhash+qdxq（无 todaysay/qdmode），action 带 infloat=0&inajax=0&mobile=yes；心情码 kx/ng/ym/wl/nu/ch/fd/yl/shuai；积分单位'酱油(瓶)'",
+            submitFields = listOf("formhash", "qdxq"),
+            submitSuffix = "&operation=qiandao&infloat=0&inajax=0&mobile=yes"
         ),
         SiteConfig(
             code = "S8", name = "72.46.129.154", url = "http://72.46.129.154/",
@@ -89,10 +92,16 @@ object SiteRepository {
         ),
         SiteConfig(
             code = "S10", name = "Seikuu", url = "https://bbs2.seikuu.com/",
-            signinUrl = "https://bbs2.seikuu.com/", template = SignTemplate.CUSTOM,
-            system = "Discuz", colorHex = "#80CBC4", defaultMode = SignMode.MANUAL,
-            hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "签到插件/入口未实测"
+            signinUrl = "https://bbs2.seikuu.com/plugin.php?id=dsu_paulsign:sign",
+            template = SignTemplate.DSU_PAULSIGN,
+            system = "Discuz", colorHex = "#80CBC4", defaultMode = SignMode.AUTO,
+            hasSlider = false,
+            successKeywords = listOf("签到成功", "签到提示", "获得随机奖励"),
+            alreadyKeywords = listOf("今天已签到", "已经签到过"),
+            ruleReady = true,
+            note = "已实测未签页：星空论坛(SEIKUU)，PC 标准 dsu_paulsign，字段 formhash/qdxq/qdmode/todaysay/fastreply，action 带 infloat=1；心情码 kx/ng/ym/wl/fn/ch/fd/yl/bs；有'今日未签到跳转'提示",
+            submitFields = listOf("formhash", "qdxq", "todaysay", "qdmode", "fastreply"),
+            submitSuffix = "&operation=qiandao&infloat=1"
         ),
         SiteConfig(
             code = "S11", name = "Masiro", url = "https://masiro.me/",
