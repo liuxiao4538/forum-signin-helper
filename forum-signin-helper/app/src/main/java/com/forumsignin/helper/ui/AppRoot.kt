@@ -85,7 +85,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.Home -> HomeScreen(vm, onGoSites = { current = Screen.Sites }, onAbout = { current = Screen.About })
                 Screen.Sites -> SitesScreen(vm)
                 Screen.Records -> RecordsScreen(vm)
-                Screen.Settings -> SettingsScreen(vm)
+                Screen.Settings -> SettingsScreen(vm, onAbout = { current = Screen.About })
                 Screen.About -> AboutScreen(onBack = { current = Screen.Home })
             }
         }
