@@ -109,7 +109,7 @@ fun HomeScreen(vm: MainViewModel, onGoSites: () -> Unit, onAbout: () -> Unit) {
                     SiteAvatar(site)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(site.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        Text(site.displayName, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface)
                         Text("${site.state.label} · 今日 +${site.todayGain} 分", fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
