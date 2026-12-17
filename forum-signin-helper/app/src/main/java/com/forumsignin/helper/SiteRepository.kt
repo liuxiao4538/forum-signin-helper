@@ -21,7 +21,8 @@ object SiteRepository {
             defaultMode = SignMode.AUTO, hasSlider = false,
             successKeywords = listOf("签到成功", "获得随机奖励"),
             alreadyKeywords = listOf("已经签到过", "签到时间还未开始"),
-            ruleReady = true
+            ruleReady = true,
+            defaultTags = listOf("emotion", "text")
         ),
         SiteConfig(
             code = "S2", name = "ZMX 论坛", url = "https://bbs.itzmx.com/",
@@ -30,7 +31,8 @@ object SiteRepository {
             defaultMode = SignMode.AUTO, hasSlider = false,
             successKeywords = listOf("签到成功", "获得随机奖励", "签到提示"),
             alreadyKeywords = listOf("已经签到过", "签到时间还未开始"),
-            ruleReady = true
+            ruleReady = true,
+            defaultTags = listOf("emotion", "text")
         ),
         SiteConfig(
             code = "S5", name = "老王论坛", url = "https://laowang.vip/",
@@ -39,7 +41,8 @@ object SiteRepository {
             defaultMode = SignMode.MANUAL, hasSlider = true,
             successKeywords = listOf("验证成功"),
             alreadyKeywords = listOf("已经签到过", "今日已签到"),
-            ruleReady = true
+            ruleReady = true,
+            defaultTags = listOf("slider")
         ),
         // —— 待适配 10 站：支持登录/Cookie，签到规则未实测 ——
         SiteConfig(
@@ -47,21 +50,24 @@ object SiteRepository {
             signinUrl = "https://bbs.pcbeta.com/", template = SignTemplate.CUSTOM,
             system = "疑似Discuz", colorHex = "#7EC8E3", defaultMode = SignMode.MANUAL,
             hasSlider = true, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "登录有滑块拦截，签到规则未实测"
+            ruleReady = false, note = "登录有滑块拦截，签到规则未实测",
+            defaultTags = listOf("slider")
         ),
         SiteConfig(
             code = "S4", name = "南+论坛", url = "https://bbs.south-plus.org/",
             signinUrl = "https://bbs.south-plus.org/plugin.php?H_name-tasks.html", template = SignTemplate.CUSTOM,
             system = "Pu!mdHd", colorHex = "#B39DDB", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "任务页 H_name-tasks：领取任务→领取奖励，日常约18h冷却；签到页响应偏慢"
+            ruleReady = false, note = "任务页 H_name-tasks：领取任务→领取奖励，日常约18h冷却；签到页响应偏慢",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
             code = "S6", name = "99Gal", url = "https://bbs.99gal.com/",
             signinUrl = "https://bbs.99gal.com/login.php", template = SignTemplate.CUSTOM,
             system = "绯月自研(非Discuz)", colorHex = "#FFAB91", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "实测为绯月自研系统(非Discuz)：kf_growup为成长/自定义ID颜色页，'选颜色'非签到；有'登录奖励按注册月每日发放KFB'机制，领取入口未在本页出现，待补抓"
+            ruleReady = false, note = "实测为绯月自研系统(非Discuz)：kf_growup为成长/自定义ID颜色页，'选颜色'非签到；有'登录奖励按注册月每日发放KFB'机制，领取入口未在本页出现，待补抓",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
             code = "S7", name = "ZodGame", url = "https://zodgame.xyz/",
@@ -74,21 +80,24 @@ object SiteRepository {
             ruleReady = true,
             note = "已实测未签页：手机触屏版，表单仅 formhash+qdxq（无 todaysay/qdmode），action 带 infloat=0&inajax=0&mobile=yes；心情码 kx/ng/ym/wl/nu/ch/fd/yl/shuai；积分单位'酱油(瓶)'",
             submitFields = listOf("formhash", "qdxq"),
-            submitSuffix = "&operation=qiandao&infloat=0&inajax=0&mobile=yes"
+            submitSuffix = "&operation=qiandao&infloat=0&inajax=0&mobile=yes",
+            defaultTags = listOf("emotion")
         ),
         SiteConfig(
             code = "S8", name = "72.46.129.154", url = "http://72.46.129.154/",
             signinUrl = "http://72.46.129.154/index.php?skinco=wind", template = SignTemplate.CUSTOM,
             system = "待确认(wind皮肤)", colorHex = "#90A4AE", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "探测时维护中，系统待确认"
+            ruleReady = false, note = "探测时维护中，系统待确认",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
             code = "S9", name = "星空天空", url = "https://www.skyey2.com/",
             signinUrl = "https://www.skyey2.com/", template = SignTemplate.CUSTOM,
             system = "Discuz定制(PT)", colorHex = "#F48FB1", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "PT站，限5次登录尝试；签到规则未实测"
+            ruleReady = false, note = "PT站，限5次登录尝试；签到规则未实测",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
             code = "S10", name = "Seikuu", url = "https://bbs2.seikuu.com/",
@@ -101,28 +110,32 @@ object SiteRepository {
             ruleReady = true,
             note = "已实测未签页：星空论坛(SEIKUU)，PC 标准 dsu_paulsign，字段 formhash/qdxq/qdmode/todaysay/fastreply，action 带 infloat=1；心情码 kx/ng/ym/wl/fn/ch/fd/yl/bs；有'今日未签到跳转'提示",
             submitFields = listOf("formhash", "qdxq", "todaysay", "qdmode", "fastreply"),
-            submitSuffix = "&operation=qiandao&infloat=1"
+            submitSuffix = "&operation=qiandao&infloat=1",
+            defaultTags = listOf("emotion", "text")
         ),
         SiteConfig(
-            code = "S11", name = "Masiro", url = "https://masiro.me/",
-            signinUrl = "https://masiro.me/admin/auth/login", template = SignTemplate.CUSTOM,
-            system = "自研/非Discuz", colorHex = "#CE93D8", defaultMode = SignMode.MANUAL,
+            code = "S11", name = "真白萌(Masiro)", url = "https://masiro.me/",
+            signinUrl = "https://masiro.me/", template = SignTemplate.CUSTOM,
+            system = "Laravel-admin 自研", colorHex = "#CE93D8", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "Cloudflare 防护，需单独适配"
+            ruleReady = false, note = "实测：登录后首页有『签到』一键按钮(.daily-signin-button，JS触发)，无表情/滑块/文字；Cloudflare 防护，签到请求在JS内未抓到，暂手动",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
-            code = "S12", name = "MikuClub", url = "https://www.mikuclub.win/",
-            signinUrl = "https://www.mikuclub.win/", template = SignTemplate.CUSTOM,
-            system = "自研", colorHex = "#FFF59D", defaultMode = SignMode.MANUAL,
+            code = "S12", name = "终音社(MikuClub)", url = "https://www.mikuclub.win/",
+            signinUrl = "https://www.mikuclub.win/char", template = SignTemplate.CUSTOM,
+            system = "WordPress 自研", colorHex = "#FFF59D", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "未见签到入口，需先确认有无签到"
+            ruleReady = false, note = "实测：签到入口 /char（旧页 char2），按钮 .qiandao-button 由 frontend.umd.js 触发AJAX；一键签到无表情/滑块/文字，请求未抓到，暂手动",
+            defaultTags = listOf("oneclick")
         ),
         SiteConfig(
-            code = "S13", name = "VikaCG", url = "https://www.vikacg.com/",
-            signinUrl = "https://www.vikacg.com/", template = SignTemplate.CUSTOM,
-            system = "待确认", colorHex = "#B0BEC5", defaultMode = SignMode.MANUAL,
+            code = "S13", name = "维咔(VikaCG)", url = "https://www.vikacg.com/",
+            signinUrl = "https://www.vikacg.com/wallet/mission", template = SignTemplate.CUSTOM,
+            system = "Vue SPA 自研", colorHex = "#B0BEC5", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "探测超时，系统待确认"
+            ruleReady = false, note = "实测：签到入口 /wallet/mission，一键签到+云帆防水墙验证(captcha)，必须人工完成；API在JS bundle未抓到，暂手动",
+            defaultTags = listOf("oneclick", "verify")
         )
     )
 
