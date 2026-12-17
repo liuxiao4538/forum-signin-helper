@@ -7,18 +7,21 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// 云析风格：深蓝黑底 + 蓝色唯一强调色
+// 云析风格：深蓝黑底 + 蓝色主色 + 一抹冷紫做层次
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF6AA6FF),
-    onPrimary = Color(0xFF0E0F12),
+    onPrimary = Color(0xFF0B0D12),
     secondary = Color(0xFF8FB8FF),
-    background = Color(0xFF0E0F12),
+    onSecondary = Color(0xFF0B0D12),
+    tertiary = Color(0xFFA792F5),
+    onTertiary = Color(0xFF0B0D12),
+    background = Color(0xFF0B0D12),
     onBackground = Color(0xFFECEEF2),
-    surface = Color(0xFF1B1C20),
+    surface = Color(0xFF171920),
     onSurface = Color(0xFFECEEF2),
-    surfaceVariant = Color(0xFF23252B),
+    surfaceVariant = Color(0xFF22252E),
     onSurfaceVariant = Color(0xFF9AA0AC),
-    outline = Color(0xFF33363E),
+    outline = Color(0xFF2F3340),
     error = Color(0xFFFF6B6B)
 )
 
@@ -26,6 +29,9 @@ private val LightColors = lightColorScheme(
     primary = Color(0xFF356FE0),
     onPrimary = Color.White,
     secondary = Color(0xFF5B8DEF),
+    onSecondary = Color.White,
+    tertiary = Color(0xFF7C63D8),
+    onTertiary = Color.White,
     background = Color(0xFFF4F6FA),
     onBackground = Color(0xFF16181D),
     surface = Color.White,
