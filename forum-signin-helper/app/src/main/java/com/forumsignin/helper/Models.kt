@@ -26,6 +26,23 @@ enum class SignTemplate(val id: String, val label: String) {
     }
 }
 
+/**
+ * 签到方式标签——描述某站签到需要的人工动作，纯展示/可自定义，不参与签到判定逻辑。
+ * 内置 5 种标准标签；用户也可在设置里给任意站点填自定义文字标签。
+ */
+object SignTags {
+    data class Tag(val code: String, val label: String, val emoji: String)
+    val STANDARD = listOf(
+        Tag("oneclick", "一键", "⚡"),
+        Tag("emotion", "表情", "😊"),
+        Tag("text", "文字", "✏️"),
+        Tag("slider", "滑块", "🧩"),
+        Tag("verify", "验证", "🛡️")
+    )
+    fun display(codeOrText: String): String =
+        STANDARD.find { it.code == codeOrText }?.let { "${it.emoji} ${it.label}" } ?: codeOrText
+}
+
 /** 站点签到状态 */
 enum class SignState(val label: String) {
     IDLE("未签到"),
@@ -62,6 +79,8 @@ data class SiteConfig(
     // dsu_paulsign 提交形态（实测：PC 版字段全，手机触屏版仅 formhash+qdxq）
     val submitFields: List<String> = listOf("formhash", "qdxq", "todaysay", "qdmode", "fastreply"),
     val submitSuffix: String = "&operation=qiandao&infloat=1&inajax=1",
+    val defaultTags: List<String> = emptyList(),  // 按签到方式内置标签（表情/文字/滑块/一键/验证）
+    var tags: List<String> = defaultTags,          // 当前生效标签（用户可增删改，存 DataStore）
     var mode: SignMode = defaultMode,    // 用户覆盖后的当前模式
     var state: SignState = SignState.IDLE,
     var lastResult: String = "",
