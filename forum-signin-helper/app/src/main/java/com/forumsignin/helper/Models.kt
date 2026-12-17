@@ -86,7 +86,11 @@ data class SiteConfig(
     var lastResult: String = "",
     var continuousDays: Int = 0,
     var points: Int = 0,
-    var todayGain: Int = 0   // 今日领取积分（跨天由存档逻辑清零）
+    var todayGain: Int = 0,  // 今日领取积分（跨天由存档逻辑清零）
+    // 只读抓取结果（记录页/站点抓取键）：null 表示未获取或抓取失败，UI 显示「—」
+    var money: Int? = null,          // 金钱/金币数值（各站名称不同，尽力解析）
+    var pointsFetched: Boolean = false, // 积分是否来自抓取（用于标注来源）
+    var lastCheckAt: String = ""     // 上次抓取检测时间
 ) {
     /** 用户自定义显示名（原名 name 不变，网址也不变）；未设置时等于 name */
     var displayName: String = name
