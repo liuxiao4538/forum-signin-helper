@@ -32,6 +32,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = settingsStore.settings
     val hiddenCodes = settingsStore.hiddenCodes
+    val siteNames = settingsStore.siteNames
     val moods = settingsStore.siteMoods()
     val says = settingsStore.siteSays()
 
@@ -86,6 +87,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { moods.collect { _moods.value = it } }
         viewModelScope.launch { says.collect { _says.value = it } }
+        viewModelScope.launch {
+            settingsStore.siteNames.collect { map ->
+                SiteRepository.sites.forEach { site ->
+                    val custom = map[site.code].orEmpty()
+                    site.displayName = if (custom.isBlank()) site.name else custom.trim()
+                }
+                refresh()
+            }
+        }
         refreshCookies()
     }
 
@@ -198,6 +208,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSiteHidden(code: String, hidden: Boolean) =
         viewModelScope.launch { settingsStore.setSiteHidden(code, hidden) }
+
+    fun renameSite(code: String, value: String) = viewModelScope.launch {
+        settingsStore.setSiteName(code, value.trim())
+        val site = SiteRepository.find(code) ?: return@launch
+        site.displayName = if (value.isBlank()) site.name else value.trim()
+        refresh()
+        _toast.value = "站点名称已更新"
+    }
 
     fun setSiteMood(code: String, mood: String) =
         viewModelScope.launch { settingsStore.setSiteMood(code, mood) }
