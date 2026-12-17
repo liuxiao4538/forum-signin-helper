@@ -86,6 +86,26 @@ class _WebViewPageState extends State<WebViewPage> {
       var meaningful = function(n){
         return n && n.nodeType===1 && /^(input|textarea|select|button|a)$/i.test(n.tagName);
       };
+      var absUrl = function(u){
+        if(!u) return '';
+        try { return new URL(u, location.href).href; } catch(e){ return u; }
+      };
+      var imgName = function(img){
+        var a = (img.getAttribute('alt')||'').trim();
+        var t = (img.getAttribute('title')||'').trim();
+        if(a && a.toLowerCase()!=='img') return a;
+        if(t && t.toLowerCase()!=='img') return t;
+        // 常见论坛表情结构：<span><img>奋斗</span>，从父元素短文本取名字
+        var host = img.parentElement;
+        if(host){
+          var s = ((host.innerText||host.textContent||'')+'').trim().replace(/\s+/g,' ');
+          if(s && s.length<=12 && s.toLowerCase()!=='img') return s;
+          var m = s.match(/[\u4e00-\u9fa5A-Za-z0-9]{1,6}/);
+          if(m && m[0] && m[0].toLowerCase()!=='img') return m[0];
+        }
+        var f = (img.src||'').split('/').pop().split('?')[0].replace(/\.[a-z0-9]+$/i,'');
+        return f || '';
+      };
       var handler = function(ev){
         var target = ev.target;
         var el = target;
@@ -111,8 +131,9 @@ class _WebViewPageState extends State<WebViewPage> {
           value: (el.value!=null ? String(el.value) : ''),
           placeholder: el.getAttribute('placeholder') || '',
           text: ((el.innerText||el.textContent||'')+'').trim().substring(0,80),
-          imgSrc: tagNow==='img' ? (el.src||'') : '',
+          imgSrc: tagNow==='img' ? absUrl(el.src||'') : '',
           imgAlt: tagNow==='img' ? (el.getAttribute('alt')||el.getAttribute('title')||'') : '',
+          imgLabel: tagNow==='img' ? imgName(el) : '',
           selector: window.__fsPath(el)
         };
         window.flutter_inappwebview.callHandler('fsPicked', info);
@@ -189,12 +210,17 @@ class _WebViewPageState extends State<WebViewPage> {
       {StepKind kind = StepKind.action}) async {
     final p = _picked;
     if (p == null) return;
+    // 填文本步骤留空 → 自动写入 {message}，重放时替换成站点留言/全局模板
+    final effectiveValue =
+        (action == StepAction.fillText && value.trim().isEmpty)
+            ? '{message}'
+            : value;
     final step = ScriptStep(
       action: action,
       selector: (p['selector'] as String?) ?? '',
       tag: (p['tag'] as String?) ?? '',
       label: label.trim().isEmpty ? kind.label : label.trim(),
-      value: value,
+      value: effectiveValue,
       kind: kind,
     );
     setState(() {
@@ -211,9 +237,18 @@ class _WebViewPageState extends State<WebViewPage> {
     if (p == null) return;
     final src = (p['imgSrc'] as String?) ?? '';
     final alt = (p['imgAlt'] as String?) ?? '';
-    final name = label.trim().isEmpty ? alt : label.trim();
+    final autoLabel = (p['imgLabel'] as String?) ?? '';
+    var name = label.trim().isNotEmpty ? label.trim() : autoLabel.trim();
+    if (name.isEmpty || name.toLowerCase() == 'img') name = alt.trim();
+    if (name.isEmpty || name.toLowerCase() == 'img') {
+      name = '表情${widget.site.emojiList.length + 1}';
+    }
+    // 同名去重，避免抓出来全叫「img」无法区分
+    if (widget.site.emojiList.any((e) => e.label == name)) {
+      name = '$name${widget.site.emojiList.length + 1}';
+    }
     final emoji = SignEmoji(
-      label: name.isNotEmpty ? name : '表情${widget.site.emojiList.length + 1}',
+      label: name,
       imgUrl: src,
       selector: (p['selector'] as String?) ?? '',
       value: (p['value'] as String?) ?? '',
@@ -292,6 +327,7 @@ class _WebViewPageState extends State<WebViewPage> {
   Future<void> _replay() async {
     final c = _ctrl;
     if (c == null) return;
+    var emojiApplied = false;
     if (_script.steps.isEmpty) {
       _log('没有可重放的步骤，请先录制');
       return;
@@ -312,10 +348,28 @@ class _WebViewPageState extends State<WebViewPage> {
       if (s.delayMs > 0) {
         await Future.delayed(Duration(milliseconds: s.delayMs));
       }
-      // 占位替换：让站点页选的心情/留言进入脚本填字步骤
-      final resolved = _resolveValue(s.value);
+      // 表情步骤：站点页选中了真实抓取的表情时，只点它一次
+      // （兼容用「点击」录制的 img 步骤：看 kind 或 tag）
+      String selector = s.selector;
+      final isEmojiStep = s.kind == StepKind.emoji ||
+          (s.action == StepAction.click && s.tag.toLowerCase() == 'img');
+      if (isEmojiStep && widget.mood.isNotEmpty) {
+        final match = widget.site.emojiList
+            .where((e) => e.label == widget.mood)
+            .toList();
+        if (match.isNotEmpty) {
+          if (emojiApplied) continue;
+          selector = match.first.selector;
+          emojiApplied = true;
+        }
+      }
+      // 占位替换：填文本留空按 {message} 处理（兼容旧脚本）
+      final raw = (s.action == StepAction.fillText && s.value.trim().isEmpty)
+          ? '{message}'
+          : s.value;
+      final resolved = _resolveValue(raw);
       final res = await c.evaluateJavascript(
-          source: _jsApply(s.action, s.selector, resolved));
+          source: _jsApply(s.action, selector, resolved));
       Map<String, dynamic>? m;
       if (res is Map) {
         m = Map<String, dynamic>.from(res);
