@@ -59,6 +59,9 @@ data class SiteConfig(
     val alreadyKeywords: List<String>,  // 已签判定关键字
     val ruleReady: Boolean = false,      // 签到规则是否已实测适配
     val note: String = "",               // 站点备注（待适配原因等）
+    // dsu_paulsign 提交形态（实测：PC 版字段全，手机触屏版仅 formhash+qdxq）
+    val submitFields: List<String> = listOf("formhash", "qdxq", "todaysay", "qdmode", "fastreply"),
+    val submitSuffix: String = "&operation=qiandao&infloat=1&inajax=1",
     var mode: SignMode = defaultMode,    // 用户覆盖后的当前模式
     var state: SignState = SignState.IDLE,
     var lastResult: String = "",
