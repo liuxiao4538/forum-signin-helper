@@ -49,7 +49,7 @@ fun RecordsScreen(vm: MainViewModel) {
     addFor?.let { code ->
         val site = sites.find { it.code == code }
         AddPointsDialog(
-            title = site?.name ?: code,
+            title = site?.displayName ?: code,
             onDismiss = { addFor = null },
             onAdd = { n -> vm.addPoints(code, n); addFor = null }
         )
@@ -73,7 +73,7 @@ fun RecordsScreen(vm: MainViewModel) {
                     SiteAvatar(site, 40)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(site.name, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        Text(site.displayName, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurface)
                         Text("今日 +${site.todayGain} 分 · 累计 ${site.points} 分", fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -151,15 +151,22 @@ fun SettingsScreen(vm: MainViewModel) {
         Spacer(Modifier.height(16.dp))
         Text("显示 / 隐藏站点", fontSize = 17.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
-        Text("关闭的站点不会出现在首页与站点列表，数据仍保留。",
+        Text("关闭的站点不会出现在首页与站点列表，数据仍保留。开关变灰=已隐藏，属正常显示。",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
         sites.forEach { site ->
+            val isHidden = site.code in hidden
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("${site.code} · ${site.name}", Modifier.weight(1f), fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Switch(checked = site.code !in hidden,
+                Column(Modifier.weight(1f)) {
+                    Text("${site.code} · ${site.displayName}", fontSize = 14.sp,
+                        color = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.onSurface)
+                    if (isHidden) {
+                        Text("已隐藏", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Switch(checked = !isHidden,
                     onCheckedChange = { vm.setSiteHidden(site.code, !it) })
             }
         }
