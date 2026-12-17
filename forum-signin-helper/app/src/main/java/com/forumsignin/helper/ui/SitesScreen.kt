@@ -224,12 +224,16 @@ private fun SiteCard(
 
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 登录态统一以 Cookie 是否存在为准（loggedIn）：
+                // 有 Cookie 时，残留的 NEED_LOGIN 状态徽章不再显示"需登录"，避免与"●已登录"矛盾。
+                val effectiveState = if (loggedIn && site.state == SignState.NEED_LOGIN)
+                    SignState.IDLE else site.state
                 val badge = when {
-                    site.state == SignState.NEED_LOGIN && !loggedIn -> "未登录"
-                    !site.ruleReady && site.state == SignState.IDLE -> "待适配"
-                    else -> site.state.label
+                    !loggedIn && site.state == SignState.NEED_LOGIN -> "未登录"
+                    !site.ruleReady && effectiveState == SignState.IDLE -> "待适配"
+                    else -> effectiveState.label
                 }
-                Pill(badge, when (site.state) {
+                Pill(badge, when (effectiveState) {
                     SignState.SIGNED, SignState.ALREADY -> MaterialTheme.colorScheme.primary
                     SignState.NEED_LOGIN, SignState.MANUAL_REQUIRED -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.secondary
