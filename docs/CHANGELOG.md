@@ -6,6 +6,23 @@
 
 ---
 
+## v2.4 — 2026-12-17
+
+> 签到失败三连修（S2 提交 URL / S6 入口 / 登录凭证诊断）+ 状态矛盾修复（对应 APK `论坛签到助手-v2.3-debug.apk`）
+
+**修改（bug 修复）**
+- **S2「点了没签到」根因修复**：S2 入口是伪静态 `.html`，旧提交用 `signinUrl + "&operation=..."` 拼出不合法 URL（`&` 用在无 `?` 的 URL 上）。引擎新增 `appendQuery()`：自动判断连接符——URL 含 `?` 用 `&`、否则用 `?`，并去掉 suffix 开头多余的 `?/&`。对所有站点通用，S10/S7 行为不变。
+- **S6「手动签到跳到已登录页而非签到页」修复**：signinUrl 由 `login.php`（登录页）改为实测真实签到/领奖页 `kf_growup.php`。离线页证实该页有「你可以领取 76KFB + 152经验 + 0贡献 请点击这里」一键按钮（href=`kf_growup.php?ok=3&safeid=动态token`），推翻旧判断「kf_growup 只是改色页」。该按钮是 GET 链接、safeid 动态，维持手动点按钮，不猜规则、不自动刷分。
+- **S2「明明已登录、左边又显示需登录」矛盾修复**：状态徽章原读 `site.state`（失败后残留 NEED_LOGIN），登录 pill 读 `loggedIn`（有 Cookie=true），两源打架。现统一以 Cookie 存在为登录态唯一准绳：有 Cookie 时残留的 NEED_LOGIN 徽章按「未签到」处理，不再显示「需登录」。
+
+**新增**
+- **Discuz 登录凭证诊断**：DSU_PAULSIGN 站签到页取不到 formhash 时，检查 Cookie 是否含 `*_auth` 登录凭证。缺失则明确提示「未在 Cookie 中读到 *_auth 登录凭证，请重新登录并完整保存 Cookie 再试」——定位 S10 这类「Cookie 缺 auth 导致被当游客、点了不签」的问题。
+
+**说明**
+- S10「点了没签到」：本轮给的仍是**未签页**（提交前），且用户导出的 S10 Cookie 缺 `_auth`（仅 saltkey/sid/lastact 等）。本版加诊断提示引导重登，但**未臆造成功关键词**；签到成功响应仍待真机抓包校准。
+
+---
+
 ## v2.3 — 2026-12-17
 
 > 签到入口修正 + 签到方式标签系统（对应 APK `论坛签到助手-v2.2-debug.apk`）
