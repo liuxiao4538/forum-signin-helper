@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+)
 
 package com.forumsignin.helper.ui
 
@@ -10,7 +13,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -302,71 +307,73 @@ private fun SiteCard(
                 Spacer(Modifier.height(12.dp))
 
                 val canAuto = site.ruleReady && !SiteRepository.requiresManual(site)
-                val btnH = 42.dp
-                // 行1：自动签到（走引擎，不跳网页）/ 手动签到（跳网页自己点）
+                val btnH = 44.dp
+                // 主操作：自动签到（走引擎）/ 手动签到（跳网页自己点）—— 突出显示
                 Row {
                     Button(
                         onClick = onAutoSign, enabled = !busy,
                         modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) { Text(if (busy) "…" else "自动签到", fontSize = 13.sp) }
-                    Spacer(Modifier.width(8.dp))
+                    ) { Text(if (busy) "…" else "自动签到", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(10.dp))
                     OutlinedButton(
                         onClick = onManualSign, enabled = !busy,
                         modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("手动签到", fontSize = 13.sp) }
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("手动签到", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                 }
-                Spacer(Modifier.height(8.dp))
-                // 行2：标记已签（可切回）/ 抓取检测（只读判断+取积分）
-                Row {
-                    OutlinedButton(
-                        onClick = onToggleSigned,
-                        modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            if (signedManually) "✓ 已签到（点回未签）" else "○ 标记已签",
-                            fontSize = 12.sp,
-                            color = if (signedManually) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = onCheck, enabled = !checking && !busy,
-                        modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text(if (checking) "抓取中…" else "抓取检测", fontSize = 13.sp) }
+                // 次要操作：紧凑网格，减少误点、层次更清楚
+                Spacer(Modifier.height(12.dp))
+                Text("更多操作", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SecondaryAction(
+                        label = if (signedManually) "✓ 已签" else "○ 标记已签",
+                        active = signedManually, onClick = onToggleSigned
+                    )
+                    SecondaryAction(
+                        label = if (checking) "抓取中…" else "抓取检测",
+                        enabled = !checking && !busy, onClick = onCheck
+                    )
+                    SecondaryAction(label = "查看签到", onClick = onView)
+                    SecondaryAction(
+                        label = if (loggedIn) "重登·清Cookie" else "登录", onClick = onLogin
+                    )
+                    SecondaryAction(label = "使用 Cookie", onClick = onCookie)
                 }
-                Spacer(Modifier.height(8.dp))
-                // 行3：查看签到（只读网页）/ 重新登录（=清除 Cookie 重登）
-                Row {
-                    OutlinedButton(
-                        onClick = onView, modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("查看签到", fontSize = 13.sp) }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = onLogin, modifier = Modifier.weight(1f).height(btnH),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text(if (loggedIn) "清除 Cookie 重登" else "登录", fontSize = 12.sp) }
-                }
-                Spacer(Modifier.height(8.dp))
-                // 行4：使用 Cookie（导入/管理）
-                OutlinedButton(
-                    onClick = onCookie, modifier = Modifier.fillMaxWidth().height(btnH),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("使用 Cookie", fontSize = 13.sp) }
                 if (!canAuto) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text("本站规则未适配：点「自动签到」会提示无法自动，可用手动签到或抓取检测。",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+/** 次要操作小按钮：紧凑、图标感、出错色弱化 */
+@Composable
+private fun SecondaryAction(
+    label: String,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled,
+        shape = RoundedCornerShape(50),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+            contentColor = if (active) MaterialTheme.colorScheme.primary
+                           else MaterialTheme.colorScheme.onSurface
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        modifier = Modifier.height(34.dp)
+    ) { Text(label, fontSize = 12.sp) }
 }
 
 @Composable
