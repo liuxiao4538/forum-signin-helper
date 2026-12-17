@@ -2,6 +2,10 @@
 .idea/
 build/
 *.iml
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
 android/.gradle/
 android/local.properties
 android/app/build/
