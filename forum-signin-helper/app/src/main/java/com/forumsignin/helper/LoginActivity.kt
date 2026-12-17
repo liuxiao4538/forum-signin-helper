@@ -76,6 +76,7 @@ class LoginActivity : ComponentActivity() {
 
         const val MODE_LOGIN = "login"
         const val MODE_SIGN = "sign"
+        const val MODE_VIEW = "view"   // 只读查看签到页，不标记已签
 
         /** 登录/重新登录 */
         fun createIntent(
@@ -143,6 +144,7 @@ fun WebPageScreen(
 ) {
     val context = LocalContext.current
     val isSign = mode == LoginActivity.MODE_SIGN
+    val isView = mode == LoginActivity.MODE_VIEW
     var currentUrl by remember { mutableStateOf(targetUrl) }
     var loading by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(0) }
@@ -204,14 +206,14 @@ fun WebPageScreen(
                         Text(name, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            if (isSign) "手动签到 · 请在上方完成滑块验证并提交"
+                            if (isView) "查看签到状态 · 只读，不会标记已签"
+                            else if (isSign) "手动签到 · 请在上方完成滑块验证并提交"
                             else "应用内登录 · 账密/验证码/滑块请在此完成",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    OutlinedButton(onClick = onBack) { Text("返回") }
                 }
                 if (loading) {
                     LinearProgressIndicator(progress = { progress / 100f }, Modifier.fillMaxWidth())
@@ -233,8 +235,8 @@ fun WebPageScreen(
                         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
                         "Chrome/120.0 Mobile Safari/537.36 ForumSignIn/1.0"
 
-                    // 注入已保存的 Cookie：签到模式必须带登录态；登录模式在 relogin 时跳过
-                    val shouldInject = if (isSign) true else !relogin
+                    // 注入已保存的 Cookie：签到/查看模式必须带登录态；登录模式在 relogin 时跳过
+                    val shouldInject = if (isSign || isView) true else !relogin
                     if (shouldInject) {
                         val saved = cookieStore.get(code)
                         if (saved.isNotBlank()) {
@@ -268,7 +270,8 @@ fun WebPageScreen(
             modifier = Modifier.navigationBarsPadding()) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(
-                    if (isSign)
+                    if (isView) "只读查看：在上方看真实签到状态。需要保存登录态可点下方「保存 Cookie」。"
+                    else if (isSign)
                         "请在上方手动完成滑块验证并点网页内的「提交」；完成后点下方按钮，App 会把本站标记为已签到。"
                     else if (hadSaved) "本机已保存过该站 Cookie；在上方重新登录后可点按钮更新"
                     else "请在上方完成登录（账密/验证码/滑块），确认登录成功后再点下方按钮保存",
@@ -276,6 +279,21 @@ fun WebPageScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
+                // 独立保存 Cookie 按钮：三种模式都可见，解决"签到页找不到保存 Cookie"的问题
+                OutlinedButton(
+                    onClick = {
+                        val raw = CookieManager.getInstance().getCookie(currentUrl) ?: ""
+                        if (raw.isNotBlank()) {
+                            cookieStore.save(code, raw)
+                            hadSaved = true
+                            Toast.makeText(context, "Cookie 已加密保存", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "未获取到 Cookie，请先完成登录", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("保存 Cookie") }
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { exportCurrentHtml() },
                     modifier = Modifier.fillMaxWidth()
@@ -286,11 +304,13 @@ fun WebPageScreen(
                 Button(
                     onClick = {
                         if (isSign) {
-                            // 签到模式：顺带刷新 Cookie，并回传"签到完成"
                             val raw = CookieManager.getInstance().getCookie(currentUrl) ?: ""
                             if (raw.isNotBlank()) cookieStore.save(code, raw)
                             Toast.makeText(context, "已标记签到完成", Toast.LENGTH_SHORT).show()
                             onFinish(true)
+                        } else if (isView) {
+                            // 查看模式：只读返回，不标记已签、不改状态
+                            onFinish(false)
                         } else {
                             val raw = CookieManager.getInstance().getCookie(currentUrl) ?: ""
                             if (raw.isNotBlank()) {
@@ -306,7 +326,9 @@ fun WebPageScreen(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = MaterialTheme.shapes.medium
                 ) {
-                    Text(if (isSign) "我已完成签到，标记已签" else "我已完成登录，保存 Cookie")
+                    Text(if (isSign) "我已完成签到，标记已签"
+                         else if (isView) "返回（不标记已签）"
+                         else "我已完成登录，保存 Cookie")
                 }
             }
         }
