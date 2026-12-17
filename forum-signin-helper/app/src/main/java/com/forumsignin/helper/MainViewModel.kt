@@ -45,6 +45,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
+    private val _checking = MutableStateFlow(false)
+    val checking: StateFlow<Boolean> = _checking.asStateFlow()
+
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
@@ -259,6 +262,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val perSite = _says.value[code].orEmpty()
         val template = if (perSite.isNotBlank()) perSite else tpl
         return if (fill) buildSignText(template, digits) else template
+    }
+
+    /**
+     * 手动切换「已签/未签」标记（站点卡片新键A）。
+     * 纯本地状态，不涉及网络；再次点切回未签。
+     */
+    fun toggleSigned(code: String) {
+        val site = SiteRepository.find(code) ?: return
+        val wasSigned = site.state == SignState.SIGNED || site.state == SignState.ALREADY
+        if (wasSigned) {
+            site.state = SignState.IDLE
+            site.lastResult = "已手动标记为未签到"
+        } else {
+            if (site.state != SignState.SIGNED && site.state != SignState.ALREADY) {
+                site.continuousDays += 1
+            }
+            site.state = SignState.SIGNED
+            site.lastResult = "已手动标记为已签到"
+        }
+        persist(site)
+        recalcPoints()
+        refresh()
+        _toast.value = "${site.displayName}：${if (wasSigned) "已切回未签到" else "已标记为已签到"}"
+    }
+
+    /**
+     * 只读抓取检测（站点卡片新键B）：带 Cookie GET 签到页，判断已签 + 抓积分/金钱。
+     * 决策：抓取结果为准——以网站真实状态覆盖手动标记；抓不到的字段标 null，UI 显示「—」。
+     */
+    fun checkSiteStatus(code: String) = viewModelScope.launch {
+        val site = SiteRepository.find(code) ?: return@launch
+        val cookie = cookieStore.get(code)
+        _checking.value = true
+        val result = engine.checkStatus(site, cookie)
+        // 抓取结果为准：覆盖状态
+        site.state = if (result.signed) SignState.ALREADY else SignState.IDLE
+        site.lastResult = "抓取检测：" + result.detail
+        // 积分：抓到才覆盖并标记为抓取来源；抓不到置 null 让 UI 显示「—」（不编造）
+        if (result.points != null) {
+            site.todayGain = result.points
+            site.pointsFetched = true
+        } else {
+            site.pointsFetched = false
+        }
+        site.money = result.money
+        site.lastCheckAt = todayStr()
+        persist(site)
+        recalcPoints()
+        _checking.value = false
+        refresh()
+        _toast.value = "${site.displayName}：${result.detail}" +
+                "（积分${result.points?.toString() ?: "—"} / 金钱${result.money?.toString() ?: "—"}）"
+    }
+
+    /** 记录页批量抓取：逐个带 Cookie 只读检测，统计今日签到数/积分/金钱。 */
+    fun refreshAllStatus() = viewModelScope.launch {
+        if (_checking.value) return@launch
+        _checking.value = true
+        var signedCount = 0
+        val hiddenSet = hiddenCodes.first()
+        SiteRepository.sites.filterNot { it.code in hiddenSet }.forEach { site ->
+            val cookie = cookieStore.get(site.code)
+            val result = engine.checkStatus(site, cookie)
+            site.state = if (result.signed) SignState.ALREADY else SignState.IDLE
+            if (result.points != null) { site.todayGain = result.points; site.pointsFetched = true }
+            else site.pointsFetched = false
+            site.money = result.money
+            site.lastCheckAt = todayStr()
+            if (result.signed) signedCount++
+            persist(site)
+        }
+        recalcPoints()
+        _checking.value = false
+        refresh()
+        _toast.value = "抓取完成：今日已签 $signedCount 站（抓不到的显示「—」）"
     }
 
     /** 手动签到完成后标记（滑块 WebView 回调）。积分未知记为 0，可在记录页补录 */
