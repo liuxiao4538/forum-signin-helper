@@ -71,10 +71,13 @@ class SignInEngine(
             // 3) 提取 formhash。取不到说明登录态可能失效或页面结构不同
             val formhash = extractFormhash(pageBody)
             if (formhash.isBlank()) {
-                return@withContext Result(
-                    SignState.NEED_LOGIN,
+                // Discuz 站的登录态核心是 *_auth cookie；缺它常被当游客，页面无 formhash。
+                // 给出可操作的诊断，避免用户反复点却不知原因（如 S10 导出 Cookie 缺 auth）。
+                val hint = if (site.template == SignTemplate.DSU_PAULSIGN && !hasDiscuzAuth(cookie))
+                    "未在 Cookie 中读到 *_auth 登录凭证，可能登录未完成就保存了。请到站点页「重新登录」，完整登录后点「保存 Cookie」再试"
+                else
                     "未能从签到页读取登录态（formhash），请在 App 内重新登录该站"
-                )
+                return@withContext Result(SignState.NEED_LOGIN, hint)
             }
 
             // 4) 按模板构造提交
@@ -112,7 +115,7 @@ class SignInEngine(
         val body = form.build()
 
         val req = Request.Builder()
-            .url(site.signinUrl + site.submitSuffix)
+            .url(appendQuery(site.signinUrl, site.submitSuffix))
             .header("User-Agent", UA)
             .header("Cookie", cookie)
             .header("Referer", site.signinUrl)
@@ -154,6 +157,25 @@ class SignInEngine(
 
     private fun containsAny(body: String, keywords: List<String>): Boolean =
         keywords.any { body.contains(it, ignoreCase = true) }
+
+    /** Discuz 登录态核心 cookie 名形如 {prefix}_auth；缺失则多半被当游客。 */
+    private fun hasDiscuzAuth(cookie: String): Boolean =
+        cookie.split(";").any { it.trim().let { kv ->
+            kv.contains("_auth=") || kv.startsWith("auth=") && kv.length > 6
+        } }
+
+    /**
+     * 拼接查询参数：自动判断连接符，避免 signinUrl 已带 ? 时重复、或以 .html 结尾时用 & 拼出错误 URL。
+     * - suffix 为空 → 原样返回
+     * - url 已含 ? → 去掉 suffix 开头的 ?/& 后以 & 连接
+     * - url 未含 ? → 去掉 suffix 开头的 ?/& 后以 ? 连接
+     */
+    private fun appendQuery(url: String, suffix: String): String {
+        if (suffix.isBlank()) return url
+        val clean = suffix.trimStart('?', '&')
+        if (clean.isBlank()) return url
+        return if (url.contains('?')) "$url&$clean" else "$url?$clean"
+    }
 
     /**
      * 从签到响应提取本次获得积分。仅取紧跟在积分类字样后的数字，解析不到返回 0。
