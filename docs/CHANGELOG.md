@@ -6,6 +6,20 @@
 
 ---
 
+## v2.9.1 — 2026-12-18
+
+> Flutter 架构 bugfix。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=291 / versionName=2.9.1`，APK `ForumSignIn-Flutter-v2.9.1-debug.apk`（MD5 `a55558f43bb6277101dffa29c730314a`）。
+
+**修复（用户实测反馈两条）**
+- **全局留言模板没进脚本**：此前「填文本」步骤的 value 记录的是录制时输入框里的字面值，不含 `{message}` 占位符，导致填字替换逻辑（`_resolveValue`）根本不触发——设置里填的模板、站点页留的言都没有被写进网页。本版两处兜底：① 录制时填文本步骤 value 留空 → 自动记为 `{message}`；② 重放时（静默 + 手动）遇到「填文本且 value 为空」→ 按 `{message}` 处理，兼容已录制的旧脚本。替换优先级仍为「站点留言 > 全局模板 > 不填」。
+- **表情抓取后不刷新 / 全是 img / 选不中**：① 从 WebView 录制页返回站点页时增加 `_load()` 刷新，抓到的表情即时显示；② 抓取时新增 JS `imgName()` 从 alt/title/父节点短文本智能取名并把图片地址转绝对 URL，不再全部叫「img」、不再因相对路径裂图；③ 同名自动去重加序号；④ 站点表情网格点选后，重放（静默 + 手动）会按选中的表情 label 匹配 `emojiList` 并替换表情步骤的选择器，实现「选哪个就点哪个」；兼容用「点击」录制的 img 步骤。
+
+**改动文件**：`lib/webview_page.dart`、`lib/silent_sign.dart`、`lib/main.dart`、`pubspec.yaml`、`android/app/build.gradle`。旧版备份于 `_backup/v29-bugfix-20261218_025759/`。
+
+**待真机验证**：站留言→网页输入框是否命中、选中表情是否点中对应图片、相对路径图片是否转绝对后正常显示。
+
+---
+
 ## v2.9 — 2026-12-18
 
 > Flutter 架构迭代。工程 `/workspace/forum-signin-flutter/`，版本 `versionCode=290 / versionName=2.9.0`，APK `ForumSignIn-Flutter-v2.9-debug.apk`。
