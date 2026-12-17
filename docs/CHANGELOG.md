@@ -6,11 +6,13 @@
 
 ---
 
-## v1.0.0-flutter — 2026-12-18
+## v2.6 — 2026-12-18
 
-> **新架构分支**：从 Kotlin/Compose 重写为 Flutter，聚焦「可视化框选绑定签到」核心功能。
+> **新架构分支（Flutter）**：从 Kotlin/Compose 重写为 Flutter，聚焦「可视化框选绑定签到」核心功能。
 > 工程：`/workspace/forum-signin-flutter/`（包名 `com.forumsignin.forum_signin_flutter`）。
+> 版本标识：`versionCode=260 / versionName=2.6.0`，APK `ForumSignIn-Flutter-v2.6-debug.apk`。
 > 参考 south-plus-pro 的 Flutter + WebView 架构思路，但为多站通用工作台，非单站定制客户端。
+> 注：本版为 Flutter 新架构，功能尚未对齐 Kotlin 线 v2.5（暂无积分抓取/记录页实时数据/隐藏站点/Cookie txt 导出）。
 
 **新增**
 - **可视化框选录制器（核心）**：站点网页进入「框选录制」模式 → 手指点网页输入框/按钮 → JS 捕获阶段拦截点击并高亮元素 → 读出 tag/id/name/value/文本/CSS 定位 → Flutter 面板指派角色「填文本 / 点击 / 忽略」→ 生成该站可编辑的签到脚本（步骤可排序、删除、改名）。

@@ -79,7 +79,7 @@ S1 天使动漫、S2 ZMX、S3 远景、S4 南+、S5 老王、S6 99Gal、S7 ZodGa
 
 - Kotlin 源码 + v2.5 APK + 文档 + 离线网页 + Cookie txt + 截图：资产「签到助手」文件夹，以及 `/workspace/_backup/`。
 - 旧版逐站解析：`/workspace/论坛签到助手-站点签到实测解析.md`（可作为给新脚本选元素时的参考，但新脚本不依赖它）。
-- 版本记录：`/workspace/CHANGELOG.md`（v1.0.0-flutter 章节为本分支起点）。
+- 版本记录：`/workspace/CHANGELOG.md`（v2.6 章节为本分支起点）。
 
 ## 九、下一步建议
 

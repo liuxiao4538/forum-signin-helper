@@ -169,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: const [
-              Text('论坛签到助手 · Flutter 版 v1.0.0',
+              Text('论坛签到助手 · Flutter 版 v2.6',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               SizedBox(height: 8),
               Text('核心：可视化框选录制签到脚本。打开站点网页 → 框选输入框/按钮'

@@ -47,8 +47,8 @@ android {
         applicationId "com.forumsignin.forum_signin_flutter"
         minSdkVersion 21
         targetSdkVersion 35
-        versionCode 100
-        versionName "1.0.0"
+        versionCode 260
+        versionName "2.6.0"
     }
 
     buildTypes {
