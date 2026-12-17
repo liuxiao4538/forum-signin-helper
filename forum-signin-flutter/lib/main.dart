@@ -93,7 +93,7 @@ class _AppShellState extends State<AppShell> {
           message: site.message,
         ),
       ),
-    );
+    ).then((_) => _load()); // 返回后重新载入，确保录到的表情/脚本改动即时显示
   }
 
   /// 静默签到：后台无界面 WebView 执行脚本，全程不弹网页
@@ -542,7 +542,7 @@ class _AppShellState extends State<AppShell> {
             if (fillOn && (site.hasEmoji || site.hasText))
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text('填字已启用：脚本中的 {mood}/{message} 会替换为上面的值',
+                child: Text('填字已启用：{mood}/{message} 会替换为上面的值；留空的填字步骤自动用全局模板',
                     style: TextStyle(fontSize: 11, color: cs.primary)),
               ),
             // 真实抓取的表情库（来自网站，非内置硬编码）
