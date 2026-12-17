@@ -32,6 +32,7 @@ object SiteRepository {
             successKeywords = listOf("签到成功", "获得随机奖励", "签到提示"),
             alreadyKeywords = listOf("已经签到过", "签到时间还未开始"),
             ruleReady = true,
+            submitSuffix = "&operation=qiandao&infloat=1&inajax=1",
             defaultTags = listOf("emotion", "text")
         ),
         SiteConfig(
@@ -63,10 +64,10 @@ object SiteRepository {
         ),
         SiteConfig(
             code = "S6", name = "99Gal", url = "https://bbs.99gal.com/",
-            signinUrl = "https://bbs.99gal.com/login.php", template = SignTemplate.CUSTOM,
+            signinUrl = "https://bbs.99gal.com/kf_growup.php", template = SignTemplate.CUSTOM,
             system = "绯月自研(非Discuz)", colorHex = "#FFAB91", defaultMode = SignMode.MANUAL,
             hasSlider = false, successKeywords = emptyList(), alreadyKeywords = emptyList(),
-            ruleReady = false, note = "实测为绯月自研系统(非Discuz)：kf_growup为成长/自定义ID颜色页，'选颜色'非签到；有'登录奖励按注册月每日发放KFB'机制，领取入口未在本页出现，待补抓",
+            ruleReady = false, note = "实测纠正：kf_growup.php 就是签到/领奖页，页面有'你可以领取 76KFB + 152经验'一键按钮(href=kf_growup.php?ok=3&safeid=动态token)；旧 login.php 入口错误已改。该按钮为 GET 链接、safeid 动态，维持手动点按钮，不猜规则",
             defaultTags = listOf("oneclick")
         ),
         SiteConfig(
