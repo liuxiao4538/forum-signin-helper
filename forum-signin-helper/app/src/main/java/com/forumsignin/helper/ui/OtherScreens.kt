@@ -165,7 +165,7 @@ private fun AddPointsDialog(title: String, onDismiss: () -> Unit, onAdd: (Int) -
 
 /** 设置页 */
 @Composable
-fun SettingsScreen(vm: MainViewModel) {
+fun SettingsScreen(vm: MainViewModel, onAbout: () -> Unit = {}) {
     val context = LocalContext.current
     val s by vm.settings.collectAsStateWithLifecycle(initialValue = com.forumsignin.helper.AppSettings())
     val sites by vm.sites.collectAsStateWithLifecycle()
@@ -185,7 +185,21 @@ fun SettingsScreen(vm: MainViewModel) {
         .padding(horizontal = 20.dp, vertical = 24.dp)) {
         Text("设置", fontSize = 34.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
+
+        // 关于与版本入口（醒目，避免藏在首页底部）
+        AppCard(Modifier.fillMaxWidth().clickable { onAbout() }) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("关于与版本", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("v2.5 · 源码 / Releases / 免责声明", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
 
         SettingSwitch("打开 App 自动签到", "免交互站点自动执行", s.autoSignIn, { vm.setAuto(it) })
         SettingSwitch("启用填字", "需发言站点填字（D2）", s.fillTextEnabled, { vm.setFill(it) })
@@ -370,7 +384,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("版本与更新", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
-                Text("当前版本：v2.4（测试版 · debug）", fontSize = 13.sp,
+                Text("当前版本：v2.5（测试版 · debug）", fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 Text("源码与更新：github.com/liuxiao4538/forum-signin-helper",
