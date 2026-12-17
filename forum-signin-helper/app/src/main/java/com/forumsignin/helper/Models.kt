@@ -68,4 +68,7 @@ data class SiteConfig(
     var continuousDays: Int = 0,
     var points: Int = 0,
     var todayGain: Int = 0   // 今日领取积分（跨天由存档逻辑清零）
-)
+) {
+    /** 用户自定义显示名（原名 name 不变，网址也不变）；未设置时等于 name */
+    var displayName: String = name
+}
