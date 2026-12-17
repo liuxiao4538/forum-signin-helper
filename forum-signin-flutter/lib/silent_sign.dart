@@ -88,13 +88,33 @@ class SilentSignService {
         }
         try {
           await controller.evaluateJavascript(source: _cssHelpers);
+          var emojiApplied = false;
           for (var i = 0; i < script.steps.length; i++) {
             final s = script.steps[i];
+            // 表情步骤：站点页选中了真实抓取的表情时，只点它一次
+            // （兼容用「点击」录制的 img 步骤：看 kind 或 tag）
+            String selector = s.selector;
+            final isEmojiStep = s.kind == StepKind.emoji ||
+                (s.action == StepAction.click && s.tag.toLowerCase() == 'img');
+            if (isEmojiStep && site.mood.isNotEmpty) {
+              final match =
+                  site.emojiList.where((e) => e.label == site.mood).toList();
+              if (match.isNotEmpty) {
+                if (emojiApplied) continue;
+                selector = match.first.selector;
+                emojiApplied = true;
+              }
+            }
             if (s.delayMs > 0) {
               await Future.delayed(Duration(milliseconds: s.delayMs));
             }
-            final value = _resolveValue(s.value, site);
-            final js = _jsApply(s.action, s.selector, value);
+            // 填文本留空按 {message} 处理（兼容旧脚本）
+            final raw =
+                (s.action == StepAction.fillText && s.value.trim().isEmpty)
+                    ? '{message}'
+                    : s.value;
+            final value = _resolveValue(raw, site);
+            final js = _jsApply(s.action, selector, value);
             final res = await controller.evaluateJavascript(source: js);
             Map<String, dynamic>? m;
             if (res is Map) {
